@@ -6,6 +6,7 @@ int ExameFinal[UCs] = ...;
 int DiaAtribuido[UCs] = ...; 
 int UltimaAval[UCs] = ...;
 int numDias = ...;
+<<<<<<< HEAD
 range Dias = 1..numDias;
 int k = ...; // espaçamento mínimo desejado
 
@@ -22,6 +23,14 @@ dvar boolean X[UCs][Dias][Turnos];
 // --- Conjunto de saída (preenchido no execute, escrito no .dat via SheetWrite) ---
 {Marcacao} Resultado;
 
+=======
+range Dias = 1..numDias; 
+int k = ...; // espaçamento mínimo desejado
+
+// --- Variáveis de Decisão ---
+dvar boolean X[UCs][Dias][Turnos];
+
+>>>>>>> 0924978b77053f7732e532c89bbae38ce48cb2b7
 // --- Variáveis auxiliares de penalizações ---
 dvar int DiaExame[UCs] in Dias; //Guarda apenas o número do dia da prova
 dvar float+ SubEspaco[UCs][UCs];
@@ -104,9 +113,12 @@ execute {
                 if(X[u][d][t] > 0.5) {
                     var turnoStr = (t == 1) ? "Manhã" : "Tarde ";
                     writeln(d + "\t\t" + turnoStr + "\t" + Ano[u] + "º\t" + u);
+<<<<<<< HEAD
 
                     // Preencher conjunto exportado para Excel (folha "output")
                     Resultado.add(u, d, (t == 1) ? "Manha" : "Tarde");
+=======
+>>>>>>> 0924978b77053f7732e532c89bbae38ce48cb2b7
                 }
             }
         }
