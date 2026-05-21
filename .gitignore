@@ -1,0 +1,11 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Artefactos gerados pelo run_cplex.py
+_gerado.dat
+resultado.csv
+
+# Dados de entrada locais (cada utilizador tem o seu)
+Dados.xlsx
