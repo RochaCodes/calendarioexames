@@ -1,13 +1,15 @@
 @echo off
 REM ======================================================
 REM  run_win.bat - Lanca o FinalV3_win.mod no Windows.
-REM  O proprio .mod escreve os resultados em Dados.xlsx
-REM  (folha "resultado_exames") via SheetConnection.
+REM  1) corre oplrun (gera resultado.csv)
+REM  2) converte resultado.csv -> Dados.xlsx (resultado_exames)
+REM     via python + openpyxl
 REM ======================================================
 setlocal
 cd /d "%~dp0"
 
-if defined OPLRUN if exist "%OPLRUN%" goto :run
+REM --- Localizar oplrun ------------------------------------------------
+if defined OPLRUN if exist "%OPLRUN%" goto :have_oplrun
 
 for %%P in (
   "C:\Program Files\IBM\ILOG\CPLEX_Studio2211\opl\bin\x64_win64\oplrun.exe"
@@ -21,20 +23,41 @@ if not defined OPLRUN (
 )
 
 if not defined OPLRUN (
-  echo ERRO: oplrun nao encontrado. Define a variavel de ambiente OPLRUN
-  echo       ou poe o oplrun.exe no PATH.
+  echo ERRO: oplrun nao encontrado. Define OPLRUN ou poe oplrun.exe no PATH.
   exit /b 1
 )
 
-:run
-echo ^>^>^> "%OPLRUN%" FinalV3_win.mod FinalV3.dat
-"%OPLRUN%" FinalV3_win.mod FinalV3.dat
+:have_oplrun
+
+REM --- Localizar python ------------------------------------------------
+set "PY="
+where py >nul 2>nul && set "PY=py -3"
+if not defined PY (
+  where python >nul 2>nul && set "PY=python"
+)
+if not defined PY (
+  echo ERRO: python nao encontrado. Instala de https://www.python.org/downloads/
+  exit /b 1
+)
+
+REM --- Excel -> .dat ---------------------------------------------------
+%PY% xlsx_to_dat.py
+if errorlevel 1 exit /b 1
+
+REM --- Correr CPLEX ----------------------------------------------------
+if exist resultado.csv del /q resultado.csv
+echo ^>^>^> "%OPLRUN%" FinalV3_win.mod _gerado.dat
+"%OPLRUN%" FinalV3_win.mod _gerado.dat
 if errorlevel 1 (
   echo.
   echo ERRO: oplrun terminou com codigo %errorlevel%.
   exit /b %errorlevel%
 )
 
+REM --- CSV -> Excel ----------------------------------------------------
+%PY% csv_to_xlsx.py
+if errorlevel 1 exit /b 1
+
 echo.
-echo Concluido. Resultados na folha "resultado_exames" de Dados.xlsx.
+echo Concluido.
 endlocal

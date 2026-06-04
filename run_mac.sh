@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # ======================================================
-#  run_mac.sh - Lanca o FinalV3_mac.mod no macOS.
-#  1) corre oplrun (gera resultado.csv)
-#  2) converte resultado.csv -> Dados.xlsx (resultado_exames)
-#     via python3 + openpyxl
+#  run_mac.sh - Pipeline completa em macOS.
+#  1) xlsx_to_dat.py: Dados.xlsx -> _gerado.dat
+#  2) oplrun:         _gerado.dat -> resultado.csv
+#  3) csv_to_xlsx.py: resultado.csv -> Dados.xlsx (resultado_exames)
 # ======================================================
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -35,53 +35,16 @@ if ! command -v python3 >/dev/null 2>&1; then
     exit 1
 fi
 
+# --- Excel -> .dat ---------------------------------------------------
+python3 xlsx_to_dat.py
+
 # --- Correr CPLEX ----------------------------------------------------
 rm -f resultado.csv
-echo ">>> $OPLRUN FinalV3_mac.mod FinalV3.dat"
-"$OPLRUN" FinalV3_mac.mod FinalV3.dat
+echo ">>> $OPLRUN FinalV3_mac.mod _gerado.dat"
+"$OPLRUN" FinalV3_mac.mod _gerado.dat
 
-# --- Converter CSV para Excel ----------------------------------------
-python3 - <<'PY'
-import csv, sys
-from pathlib import Path
-
-try:
-    import openpyxl
-except ImportError:
-    sys.exit("ERRO: instala openpyxl  ->  python3 -m pip install openpyxl")
-
-HERE = Path.cwd()
-xlsx = HERE / "Dados.xlsx"
-csv_path = HERE / "resultado.csv"
-
-if not csv_path.exists():
-    sys.exit(f"ERRO: {csv_path.name} nao foi gerado pelo CPLEX.")
-if not xlsx.exists():
-    sys.exit(f"ERRO: {xlsx.name} nao encontrado em {HERE}.")
-
-with open(csv_path, encoding="utf-8") as f:
-    rows = list(csv.DictReader(f, delimiter=";"))
-
-wb = openpyxl.load_workbook(xlsx)
-sheet_name = "resultado_exames"
-if sheet_name in wb.sheetnames:
-    ws = wb[sheet_name]
-    if ws.max_row >= 1:
-        ws.delete_rows(1, ws.max_row)
-else:
-    ws = wb.create_sheet(sheet_name)
-
-ws.append(["UC", "Dia", "Turno"])
-for r in rows:
-    turno = "Manha" if int(r["Turno"]) == 1 else "Tarde"
-    ws.append([r["UC"], int(r["Dia"]), turno])
-
-for col, width in zip("ABC", [12, 8, 10]):
-    ws.column_dimensions[col].width = width
-
-wb.save(xlsx)
-print(f"Resultados escritos em {xlsx.name} (folha '{sheet_name}'): {len(rows)} linhas.")
-PY
+# --- CSV -> Excel ----------------------------------------------------
+python3 csv_to_xlsx.py
 
 echo
 echo "Concluido."

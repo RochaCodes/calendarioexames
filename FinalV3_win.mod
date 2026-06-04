@@ -27,8 +27,8 @@ tuple TResultado {
     int Turno;
 }
 
-SheetConnection sheet("Dados.xlsx");
-{TResultado} Resultados to SheetWrite(sheet, "resultado_exames!A2:C500");
+// Conjunto preenchido no execute e escrito no Excel via excel_win.dat
+{TResultado} Resultados;
 
 // ======================================================
 // 				VARIÁVEIS DE DECISÃO
@@ -256,5 +256,19 @@ execute {
 
     writeln("SCORE FINAL DE QUALIDADE DO CALENDÁRIO = ", score * 100, "%");
     writeln("================================================================================================================================================");
-    writeln(Resultados.size, " linhas a escrever em Dados.xlsx -> resultado_exames");
+
+    // Escrita do resultado em CSV (convertido para Excel pelo run_win.bat)
+    var fout = new IloOplOutputFile("resultado.csv");
+    fout.writeln("UC;Dia;Turno");
+    for(var d in Dias) {
+        for(var t in Turnos) {
+            for(var u in UCs) {
+                if(X[u][d][t] > 0.5) {
+                    fout.writeln(u + ";" + d + ";" + t);
+                }
+            }
+        }
+    }
+    fout.close();
+    writeln(Resultados.size, " linhas escritas em resultado.csv");
 }
