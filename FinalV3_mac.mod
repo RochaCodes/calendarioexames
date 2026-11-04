@@ -115,8 +115,7 @@ subject to {
 
     forall(a in 1..Anos-1){
         forall(d1, d2 in Dias :
-            ord(Dias,d2) == ord(Dias,d1)+1
-            && (PodeTerExame[a][d1] == 1 && PodeTerExame[a][d2] == 1))
+            ord(Dias,d2) == ord(Dias,d1)+1)
             sum(u in UCs, t in Turnos : Ano[u] == a || Ano[u] == a+1)
                 (X[u][d1][t] + X[u][d2][t]) <= 1 + PenalizaDiaSeguinte[a][d1];
     }
