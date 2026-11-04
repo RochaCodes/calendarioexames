@@ -1,0 +1,158 @@
+// =====================================================================
+//  Calendário de exames: modelo único
+//
+//  Cada restrição tem o nome da regra que implementa (R* = hard,
+//  S* = soft). O significado de cada regra, a fonte e as decisões de
+//  interpretação estão em docs/regras.md.
+//
+//  Os dados vêm de run_cplex.py (gerados a partir do Excel) ou de um
+//  .dat escrito à mão, como dados/exemplo.dat. O modelo não faz contas
+//  com datas: o calendário (que dias existem, quais contam como
+//  seguidos, a que distância estão) chega pronto nos dados.
+// =====================================================================
+
+// ------------------------------- Dados -------------------------------
+{string} UCs = ...;
+int Anos = ...;
+int Ano[UCs] = ...;
+int ExameFinal[UCs] = ...;           // 1 = a UC tem exame nesta época
+int DiaAtribuido[UCs] = ...;         // dia fixo (elemento de Dias); 0 = sem dia fixo
+int DiasDesdeUltimaAval[UCs] = ...;  // dias entre a última avaliação e o início da época;
+                                     // -1 = sem avaliação registada (fica fora de S2)
+
+{int} Dias = ...;                    // dias úteis da época: 1, 2, ..., N
+int DiaCalendario[Dias] = ...;       // dias de calendário desde o 1.º dia (0, 1, 2, 3, 4, 7, ...)
+range Turnos = 1..2;                 // 1 = manhã, 2 = tarde
+int Disponivel[1..Anos][Dias][Turnos] = ...;
+
+tuple ParDias { int d1; int d2; }
+{ParDias} Consecutivos = ...;        // pares de dias que contam como "dias seguidos"
+
+// Pesos das regras soft (a prioridade de cada uma)
+int PesoTurnoUnico  = ...;
+int PesoDiaSeguido  = ...;
+int PesoOrdem       = ...;
+int PesoDescanso    = ...;
+int PesoEspacamento = ...;
+
+// -------------------------- Conjuntos derivados ----------------------
+{string} ComExame = {u | u in UCs : ExameFinal[u] == 1};
+
+// Grupos de anos que não podem ter exames no mesmo dia: {a, a+1}.
+// Com um só ano, o grupo é esse ano.
+int NumGrupos = maxl(Anos - 1, 1);
+{string} Grupo[g in 1..NumGrupos] = {u | u in ComExame : Ano[u] == g || Ano[u] == g + 1};
+
+tuple ParUC { string u1; string u2; }
+{ParUC} MesmoAno = {<u1, u2> | ordered u1, u2 in ComExame : Ano[u1] == Ano[u2]};
+
+// <u1, u2> = u1 foi avaliada há mais tempo, por isso o exame de u1 deve vir antes do de u2
+{ParUC} Ordem = {<u1, u2> | u1, u2 in ComExame :
+                   Ano[u1] == Ano[u2]
+                   && DiaAtribuido[u1] == 0 && DiaAtribuido[u2] == 0
+                   && DiasDesdeUltimaAval[u2] >= 0
+                   && DiasDesdeUltimaAval[u1] > DiasDesdeUltimaAval[u2]};
+
+{int} AnosComPares = {Ano[p.u1] | p in MesmoAno};
+int Horizonte = (max(d in Dias) DiaCalendario[d]) - (min(d in Dias) DiaCalendario[d]);
+
+// Pasta dos ficheiros de saída. Vazia = ao lado deste .mod (é o que o OPL
+// faz com caminhos relativos). O run_cplex.py passa -D PastaSaida=<pasta>/.
+string PastaSaida = "";
+
+// ------------------------ Variáveis de decisão -----------------------
+dvar boolean X[ComExame][Dias][Turnos];
+dexpr int DiaExame[u in ComExame] = sum(d in Dias, t in Turnos) DiaCalendario[d] * X[u][d][t];
+
+dvar boolean DiaSeguido[1..NumGrupos][Consecutivos];
+dvar boolean DescansoCurto[1..NumGrupos][Consecutivos];
+dvar int+    AtrasoOrdem[Ordem];
+dvar int+    ExcessoTurno[Dias][Turnos];
+dvar int     MinDist[AnosComPares] in 0..Horizonte;
+
+dexpr int TotalDiaSeguido   = sum(g in 1..NumGrupos, c in Consecutivos) DiaSeguido[g][c];
+dexpr int TotalOrdem        = sum(p in Ordem) AtrasoOrdem[p];
+dexpr int TotalEspacamento  = sum(a in AnosComPares) MinDist[a];
+dexpr int TotalDescanso     = sum(g in 1..NumGrupos, c in Consecutivos) DescansoCurto[g][c];
+dexpr int TotalTurnoUnico   = sum(d in Dias, t in Turnos) ExcessoTurno[d][t];
+
+minimize
+      PesoDiaSeguido  * TotalDiaSeguido
+    + PesoOrdem       * TotalOrdem
+    - PesoEspacamento * TotalEspacamento
+    + PesoDescanso    * TotalDescanso
+    + PesoTurnoUnico  * TotalTurnoUnico;
+
+// ----------------------------- Restrições ----------------------------
+subject to {
+
+    // R1: cada UC com exame final tem exatamente um exame na época.
+    forall(u in ComExame)
+        R1_UmExame: sum(d in Dias, t in Turnos) X[u][d][t] == 1;
+
+    // R2: só há exame num turno em que o ano da UC está disponível.
+    forall(u in ComExame, d in Dias, t in Turnos)
+        R2_Disponivel: X[u][d][t] <= Disponivel[Ano[u]][d][t];
+
+    // R3: as UCs com dia fixo têm o exame nesse dia.
+    forall(u in ComExame : DiaAtribuido[u] != 0)
+        R3_DiaFixo: sum(t in Turnos) X[u][DiaAtribuido[u]][t] == 1;
+
+    // R4: no mesmo dia, no máximo um exame de cada grupo {a, a+1}
+    // (o que proíbe também dois exames do mesmo ano no mesmo dia).
+    forall(g in 1..NumGrupos, d in Dias)
+        R4_AnosSeguidos: sum(u in Grupo[g], t in Turnos) X[u][d][t] <= 1;
+
+    // S1: penaliza exames do mesmo grupo em dias seguidos.
+    forall(g in 1..NumGrupos, c in Consecutivos)
+        S1_DiaSeguido: sum(u in Grupo[g], t in Turnos) (X[u][c.d1][t] + X[u][c.d2][t])
+                       <= 1 + DiaSeguido[g][c];
+
+    // S2: a UC avaliada há mais tempo deve ter o exame antes.
+    // A penalização é o atraso, em dias de calendário, mais 1.
+    forall(p in Ordem)
+        S2_Ordem: DiaExame[p.u1] - DiaExame[p.u2] + 1 <= AtrasoOrdem[p];
+
+    // S3: maximiza, em cada ano, a menor distância entre dois exames.
+    forall(p in MesmoAno)
+        S3_Espacamento: MinDist[Ano[p.u1]] <= abs(DiaExame[p.u1] - DiaExame[p.u2]);
+
+    // S4: penaliza tarde seguida de manhã no dia seguinte, no mesmo grupo.
+    // Acumula com S1: o mesmo par também conta como dias seguidos.
+    forall(g in 1..NumGrupos, c in Consecutivos)
+        S4_DescansoCurto: sum(u in Grupo[g]) (X[u][c.d1][2] + X[u][c.d2][1])
+                          <= 1 + DescansoCurto[g][c];
+
+    // S5: penaliza mais de um exame no mesmo turno (qualquer ano).
+    forall(d in Dias, t in Turnos)
+        S5_TurnoUnico: sum(u in ComExame) X[u][d][t] - 1 <= ExcessoTurno[d][t];
+}
+
+// ------------------------------- Saída -------------------------------
+// resultado.csv: o calendário (índices de Dias e Turnos).
+// totais.csv: o valor de cada regra soft, para comparar com o checker.
+execute {
+    var f = new IloOplOutputFile(PastaSaida + "resultado.csv");
+    f.writeln("UC;Dia;Turno");
+    for (var u in ComExame)
+        for (var d in Dias)
+            for (var t in Turnos)
+                if (X[u][d][t] > 0.5)
+                    f.writeln(u + ";" + d + ";" + t);
+    f.close();
+
+    var g = new IloOplOutputFile(PastaSaida + "totais.csv");
+    g.writeln("Regra;Valor");
+    g.writeln("S1_DiaSeguido;" + TotalDiaSeguido);
+    g.writeln("S2_Ordem;" + TotalOrdem);
+    g.writeln("S3_Espacamento;" + TotalEspacamento);
+    g.writeln("S4_DescansoCurto;" + TotalDescanso);
+    g.writeln("S5_TurnoUnico;" + TotalTurnoUnico);
+    g.writeln("Objetivo;" + cplex.getObjValue());
+    g.close();
+
+    writeln("Exames marcados: ", ComExame.size, "   objetivo = ", cplex.getObjValue());
+    writeln("S1 dias seguidos = ", TotalDiaSeguido, "   S2 ordem = ", TotalOrdem,
+            "   S3 espaçamento = ", TotalEspacamento, "   S4 descanso curto = ", TotalDescanso,
+            "   S5 turno único = ", TotalTurnoUnico);
+}

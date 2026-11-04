@@ -1,15 +1,18 @@
-# IDE CPLEX / Eclipse
+# IDE do CPLEX / Eclipse
 .metadata/
 .settings/
+.project
+.oplproject
 
 # Python
 __pycache__/
 *.py[cod]
-*.pyo
 
-# Artefactos gerados pelo run_cplex.py
-_gerado.dat
+# Saídas do run_cplex.py (e do modelo, quando corre no IDE)
+saida/
 resultado.csv
+totais.csv
 
 # Dados de entrada locais (cada utilizador tem o seu)
 Dados.xlsx
+~$*.xlsx

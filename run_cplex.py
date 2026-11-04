@@ -1,254 +1,236 @@
 #!/usr/bin/env python3
-"""
-Pipeline Excel <-> CPLEX
+"""Pipeline Excel -> CPLEX -> Excel.
 
-Funcionamento:
-  1. Lê os dados de entrada da folha "input" de Dados.xlsx
-  2. Gera um ficheiro .dat para o modelo OPL (_gerado.dat)
-  3. Corre `oplrun FinalV1.mod _gerado.dat`
-  4. Lê o ficheiro resultado.csv produzido pelo .mod
-  5. Escreve o calendário (com datas reais) na folha "output" do Excel
+  1. Lê e valida a folha "input" do Excel (instancia.py).
+  2. Gera saida/_gerado.dat e corre `oplrun modelo/exames.mod`.
+  3. Se não houver solução, corre o conflict refiner e diz que regras estão em conflito.
+  4. Escreve o calendário (com datas) na folha "output" do Excel e em saida/calendario.csv.
+  5. Verifica o calendário com o checker e compara-o com os totais do modelo.
 
 Uso:
-    python run_cplex.py                  # procura Dados.xlsx em locais conhecidos
-    python run_cplex.py /caminho/para/Dados.xlsx
+    python run_cplex.py                       # procura Dados.xlsx nos sítios habituais
+    python run_cplex.py caminho/Dados.xlsx
+    python run_cplex.py Dados.xlsx --so-dat --dat dados/exemplo.dat
 
 Variáveis de ambiente opcionais:
-    OPLRUN      -> caminho explícito para o executável oplrun
-    DADOS_XLSX  -> caminho explícito para o Excel de entrada
+    OPLRUN      caminho do executável oplrun
+    DADOS_XLSX  caminho do Excel de entrada
 """
 from __future__ import annotations
 
+import argparse
 import csv
+import glob
 import os
+import re
 import shutil
 import subprocess
 import sys
-from datetime import datetime, timedelta
+from dataclasses import dataclass
 from pathlib import Path
 
-import openpyxl
+import checker
+from instancia import DIAS_SEMANA, NOME_TURNO, ErroDados, Instancia, escrever_dat, ler_excel
+
+PROJETO = Path(__file__).resolve().parent
+MODELO = PROJETO / "modelo" / "exames.mod"
+SAIDA = PROJETO / "saida"
+FOLHA_OUTPUT = "output"
 
 
-# Caminhos base
-PROJECT_DIR = Path(__file__).resolve().parent
-MOD_FILE    = PROJECT_DIR / "FinalV1.mod"
-DAT_FILE    = PROJECT_DIR / "_gerado.dat"
-CSV_RESULT  = PROJECT_DIR / "resultado.csv"
+# ----------------------------------------------------------------------
+# Localizar o oplrun e o Excel
+# ----------------------------------------------------------------------
 
-# Folha "input": linhas 4-21 com dados.
-# Lemos as colunas D e F (datas) em vez de E e G, que são fórmulas e ficam
-# vazias se o Excel ainda não as recalculou.
-ROW_START, ROW_END = 4, 21
-COL_UC, COL_ANO, COL_EXAME = 1, 2, 3
-COL_DATA_ATRIB, COL_DATA_AVAL = 4, 6
-CELL_DATA_INICIO = "D1"
-
-NUM_DIAS = 15  # 3 semanas úteis
-
-DIAS_PT = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"]
-
-
-# --- localizar ferramentas externas ---------------------------------------
-
-def find_oplrun() -> str:
-    """Devolve o caminho do oplrun, ou aborta se não o encontrar."""
+def encontrar_oplrun() -> str | None:
     if (env := os.environ.get("OPLRUN")) and Path(env).exists():
         return env
-    if (on_path := shutil.which("oplrun")):
-        return on_path
-
-    candidatos = [
-        r"C:\Program Files\IBM\ILOG\CPLEX_Studio221\opl\bin\x64_win64\oplrun.exe",
-        r"C:\Program Files\IBM\ILOG\CPLEX_Studio2211\opl\bin\x64_win64\oplrun.exe",
-        "/Applications/CPLEX_Studio221/opl/bin/x86-64_osx/oplrun",
-        "/Applications/CPLEX_Studio2211/opl/bin/x86-64_osx/oplrun",
-        "/Applications/CPLEX_Studio221/opl/bin/arm64_osx/oplrun",
-        "/Applications/CPLEX_Studio2211/opl/bin/arm64_osx/oplrun",
+    if no_path := shutil.which("oplrun"):
+        return no_path
+    padroes = [
+        r"C:\Program Files\IBM\ILOG\CPLEX_Studio*\opl\bin\x64_win64\oplrun.exe",
+        "/Applications/CPLEX_Studio*/opl/bin/*/oplrun",
+        "/opt/ibm/ILOG/CPLEX_Studio*/opl/bin/x86-64_linux/oplrun",
     ]
-    for c in candidatos:
-        if Path(c).exists():
-            return c
-
-    sys.exit("ERRO: oplrun não encontrado. Define OPLRUN ou põe-no no PATH.")
+    candidatos = sorted((c for p in padroes for c in glob.glob(p)), reverse=True)  # versão mais recente primeiro
+    return candidatos[0] if candidatos else None
 
 
-def find_excel() -> Path:
-    """Devolve o caminho do Dados.xlsx — argv, env, ou pastas habituais."""
-    if len(sys.argv) > 1:
-        return Path(sys.argv[1]).expanduser().resolve()
-    if (env := os.environ.get("DADOS_XLSX")):
+def encontrar_excel(arg: Path | None) -> Path:
+    if arg:
+        return arg.expanduser().resolve()
+    if env := os.environ.get("DADOS_XLSX"):
         return Path(env).expanduser().resolve()
-
-    for c in [PROJECT_DIR / "Dados.xlsx",
-              Path.home() / "Downloads" / "Dados.xlsx",
-              Path.home() / "Desktop"   / "Dados.xlsx"]:
+    for c in [PROJETO / "Dados.xlsx", Path.home() / "Downloads" / "Dados.xlsx", Path.home() / "Desktop" / "Dados.xlsx"]:
         if c.exists():
             return c
-
     sys.exit("ERRO: Dados.xlsx não encontrado. Passa o caminho como argumento.")
 
 
-# --- helpers --------------------------------------------------------------
+# ----------------------------------------------------------------------
+# Correr o modelo
+# ----------------------------------------------------------------------
 
-def opl_str_list(items):
-    """Formato {"A","B"} para o OPL."""
-    return "{ " + ", ".join(f'"{s}"' for s in items) + " }"
-
-
-def opl_int_list(items):
-    """Formato [1,2,3] para o OPL."""
-    return "[" + ", ".join(str(int(v)) for v in items) + "]"
+@dataclass
+class Resultado:
+    marcacoes: list[checker.Marcacao]
+    totais: dict[str, float]    # valor de cada regra soft e do objetivo, segundo o modelo
 
 
-def cell_int(ws, row, col):
-    """Inteiro da célula, ou 0 se vazia."""
-    v = ws.cell(row=row, column=col).value
-    if v is None or v == "":
+def correr_modelo(inst: Instancia, pasta: Path, oplrun: str, origem: str = "") -> Resultado | None:
+    """Escreve o .dat em `pasta`, corre o oplrun e lê a solução. None = sem solução."""
+    pasta.mkdir(parents=True, exist_ok=True)
+    dat, csv_res, csv_tot = pasta / "_gerado.dat", pasta / "resultado.csv", pasta / "totais.csv"
+    escrever_dat(inst, dat, origem)
+    for f in (csv_res, csv_tot):
+        f.unlink(missing_ok=True)
+
+    # O OPL resolve caminhos relativos a partir da pasta do .mod; por isso passa-se a pasta de saída.
+    saida_opl = pasta.resolve().as_posix() + "/"
+    proc = subprocess.run([oplrun, "-D", f"PastaSaida={saida_opl}", str(MODELO), str(dat)],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
+    (pasta / "oplrun.log").write_text(proc.stdout + proc.stderr, encoding="utf-8")
+    # Sem solução, o oplrun sai com 0 ou com 1 conforme o caso; só a mensagem é fiável.
+    if "<<< no solution" in proc.stdout:
+        return None
+    if proc.returncode != 0 or not csv_res.exists():
+        raise RuntimeError(f"o oplrun terminou com código {proc.returncode} (log em {pasta / 'oplrun.log'}):\n"
+                           + (proc.stdout + proc.stderr)[-3000:])
+
+    cal = inst.calendario
+    with open(csv_res, encoding="utf-8") as f:
+        marcacoes = [checker.Marcacao(r["UC"], cal.data(int(r["Dia"])), int(r["Turno"]))
+                     for r in csv.DictReader(f, delimiter=";")]
+    with open(csv_tot, encoding="utf-8") as f:
+        totais = {r["Regra"]: float(r["Valor"]) for r in csv.DictReader(f, delimiter=";")}
+    return Resultado(marcacoes, totais)
+
+
+def regras_em_conflito(pasta: Path, oplrun: str) -> list[str]:
+    """Corre o conflict refiner do CPLEX e devolve as restrições em conflito, pelo nome."""
+    proc = subprocess.run([oplrun, "-conflict", str(MODELO), str(pasta / "_gerado.dat")],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
+    (pasta / "conflito.log").write_text(proc.stdout + proc.stderr, encoding="utf-8")
+    # Linhas do tipo: R3_DiaFixo["AMI"] at 98:5-99:68 C:\...\exames.mod
+    return re.findall(r"^([RS]\d_\w+(?:\[[^\]]*\])*) at ", proc.stdout, flags=re.MULTILINE)
+
+
+def comparar(totais_modelo: dict[str, float], rel: checker.Relatorio) -> list[str]:
+    """Compara os totais do modelo com os do checker.
+
+    Numa solução ótima são iguais. Se o modelo não for ótimo, as penalizações do
+    modelo podem ficar acima das reais (e o espaçamento abaixo): isso não é um
+    bug. Ao contrário, sim: o modelo deixou passar uma violação que o checker vê.
+    """
+    problemas = []
+    for regra, real in rel.totais.items():
+        modelo = round(totais_modelo[regra])
+        if modelo == real:
+            continue
+        if regra == "S3_Espacamento":
+            tipo = "BUG: o modelo conta mais espaçamento do que o real" if modelo > real else "solução não ótima"
+        else:
+            tipo = "BUG: o modelo não vê violações que o checker vê" if modelo < real else \
+                "solução não ótima ou folga nas penalizações"
+        problemas.append(f"{regra}: modelo {modelo}, checker {real}  -> {tipo}")
+    return problemas
+
+
+# ----------------------------------------------------------------------
+# Escrever os resultados
+# ----------------------------------------------------------------------
+
+def escrever_excel(caminho: Path, inst: Instancia, marcacoes: list[checker.Marcacao]) -> bool:
+    import openpyxl
+
+    wb = openpyxl.load_workbook(caminho)
+    ws = wb[FOLHA_OUTPUT] if FOLHA_OUTPUT in wb.sheetnames else wb.create_sheet(FOLHA_OUTPUT)
+    ws.delete_rows(1, ws.max_row)
+    ws.append(["UC", "Ano", "Data", "Dia da semana", "Turno"])
+    for m in sorted(marcacoes, key=lambda m: (m.data, m.turno, m.uc)):
+        ws.append([m.uc, inst.uc(m.uc).ano, m.data, DIAS_SEMANA[m.data.weekday()], NOME_TURNO[m.turno]])
+    for cel in ws["C"][1:]:
+        cel.number_format = "dd/mm/yyyy"
+    for col, largura in zip("ABCDE", [12, 6, 12, 15, 9]):
+        ws.column_dimensions[col].width = largura
+    try:
+        wb.save(caminho)
+        return True
+    except PermissionError:
+        print(f"AVISO: não consegui gravar {caminho.name} (está aberto no Excel?). "
+              "O calendário ficou só no CSV.", file=sys.stderr)
+        return False
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Gera o calendário de exames a partir do Excel.")
+    ap.add_argument("excel", nargs="?", type=Path, help="Excel de entrada (por omissão, Dados.xlsx)")
+    ap.add_argument("--sexta-segunda-seguidos", action="store_true",
+                    help="sexta -> segunda conta como dias seguidos (S1, S4)")
+    ap.add_argument("--so-dat", action="store_true", help="só gera o .dat, não corre o CPLEX")
+    ap.add_argument("--dat", type=Path, help="onde escrever o .dat com --so-dat (por omissão, saida/_gerado.dat)")
+    args = ap.parse_args(argv)
+    sys.stdout.reconfigure(line_buffering=True)  # para não se misturar com as mensagens de erro
+
+    excel = encontrar_excel(args.excel)
+    print(f"Excel  : {excel}")
+    try:
+        inst = ler_excel(excel, args.sexta_segunda_seguidos)
+    except ErroDados as e:
+        print(f"ERRO nos dados de {excel.name}:\n{e}", file=sys.stderr)
+        return 1
+    for a in inst.avisos:
+        print(f"Aviso: {a}")
+    cal = inst.calendario
+    print(f"{len(inst.ucs)} UCs ({len(inst.com_exame)} com exame); época de {cal.dias[0]:%d/%m/%Y} "
+          f"a {cal.dias[-1]:%d/%m/%Y} ({len(cal.dias)} dias úteis)")
+
+    if args.so_dat:
+        destino = args.dat or SAIDA / "_gerado.dat"
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        escrever_dat(inst, destino, excel.name)
+        print(f"Escrito {destino}")
         return 0
-    return int(float(v))
 
-
-def dia_util_para_data(d: int, inicio: datetime) -> datetime:
-    """Índice de dia útil -> data real (salta fins-de-semana)."""
-    semanas, resto = divmod(d - 1, 5)
-    return inicio + timedelta(days=semanas * 7 + resto)
-
-
-def data_para_indice_dia_util(data, inicio: datetime) -> int:
-    """Data real -> índice de dia útil. 0 se vazia ou anterior/igual ao início."""
-    if not isinstance(data, datetime) or data <= inicio:
-        return 0
-    delta = (data - inicio).days
-    semanas, resto = divmod(delta, 7)
-    if resto > 4:                # sábado/domingo: arredondar para a sexta
-        resto = 4
-    return semanas * 5 + resto + 1
-
-
-def dias_entre(inicio: datetime, fim: datetime) -> int:
-    """Dias decorridos: equivalente a (inicio - fim) em dias."""
-    if not isinstance(fim, datetime):
-        return 0
-    return (inicio - fim).days
-
-
-# --- pipeline -------------------------------------------------------------
-
-def ler_input(xlsx_path: Path):
-    """Lê a folha 'input' e devolve (data_inicio, ucs, anos, exames, dia_atrib, ultima)."""
-    wb = openpyxl.load_workbook(xlsx_path, data_only=True)
-    ws = wb["input"]
-
-    data_inicio = ws[CELL_DATA_INICIO].value
-    if not isinstance(data_inicio, datetime):
-        sys.exit(f"ERRO: {CELL_DATA_INICIO} tem de conter uma data.")
-
-    ucs, anos, exames, dia_atrib, ultima = [], [], [], [], []
-    for r in range(ROW_START, ROW_END + 1):
-        uc = ws.cell(r, COL_UC).value
-        if not uc:
-            break
-        ucs.append(str(uc).strip())
-        anos.append(cell_int(ws, r, COL_ANO))
-        exames.append(cell_int(ws, r, COL_EXAME))
-
-        # Convertemos as datas D e F nos inteiros que o modelo espera
-        dia_atrib.append(data_para_indice_dia_util(ws.cell(r, COL_DATA_ATRIB).value, data_inicio))
-        ultima.append(dias_entre(data_inicio, ws.cell(r, COL_DATA_AVAL).value))
-
-    return data_inicio, ucs, anos, exames, dia_atrib, ultima
-
-
-def escrever_dat(path: Path, ucs, anos, exames, dia_atrib, ultima):
-    """Gera o .dat consumido pelo FinalV1.mod."""
-    n_anos = max(anos)
-
-    # PodeTerExame: 1º ano não tem exames nos dias 1-5 (semana de aulas),
-    # os outros anos podem ter em qualquer dia.
-    pode = [
-        [0]*5 + [1]*(NUM_DIAS - 5) if a == 1 else [1]*NUM_DIAS
-        for a in range(1, n_anos + 1)
-    ]
-
-    dias = "{" + ",".join(str(i) for i in range(1, NUM_DIAS + 1)) + "}"
-    linhas = [
-        "// Gerado por run_cplex.py — NAO EDITAR\n",
-        f"UCs = {opl_str_list(ucs)};",
-        f"Dias = {dias};",
-        f"Anos = {n_anos};",
-        f"Ano = {opl_int_list(anos)};",
-        f"ExameFinal = {opl_int_list(exames)};",
-        f"DiaAtribuido = {opl_int_list(dia_atrib)};",
-        f"UltimaAval = {opl_int_list(ultima)};",
-        "PodeTerExame = [",
-        *("  " + opl_int_list(row) + "," for row in pode),
-        "];",
-    ]
-    path.write_text("\n".join(linhas), encoding="utf-8")
-
-
-def correr_oplrun(oplrun: str) -> None:
-    """Executa `oplrun FinalV1.mod _gerado.dat` e aborta se falhar."""
-    print(">>> oplrun", MOD_FILE.name, DAT_FILE.name)
-    res = subprocess.run([oplrun, str(MOD_FILE), str(DAT_FILE)],
-                         cwd=PROJECT_DIR, text=True)
-    if res.returncode != 0:
-        sys.exit(f"oplrun saiu com código {res.returncode}.")
-
-
-def ler_resultado(csv_path: Path):
-    """Devolve [(uc, dia, turno), ...] a partir do resultado.csv."""
-    if not csv_path.exists():
-        sys.exit(f"ERRO: {csv_path.name} não foi gerado pelo CPLEX.")
-    with open(csv_path, encoding="utf-8") as f:
-        reader = csv.DictReader(f, delimiter=";")
-        return [(row["UC"], int(row["Dia"]), int(row["Turno"])) for row in reader]
-
-
-def escrever_output(xlsx_path: Path, data_inicio: datetime, marcacoes):
-    """Despeja o calendário final na folha 'output' (substitui o conteúdo)."""
-    wb = openpyxl.load_workbook(xlsx_path)
-    ws = wb["output"] if "output" in wb.sheetnames else wb.create_sheet("output")
-
-    if ws.max_row >= 1:
-        ws.delete_rows(1, ws.max_row)
-
-    ws.append(["UC", "Dia (índice)", "Data", "Dia da semana", "Turno"])
-    for uc, dia, turno in sorted(marcacoes, key=lambda x: (x[1], x[2])):
-        data = dia_util_para_data(dia, data_inicio)
-        ws.append([uc, dia, data, DIAS_PT[data.weekday()],
-                   "Manhã" if turno == 1 else "Tarde"])
-
-    for cell in ws["C"][1:]:
-        cell.number_format = "dd/mm/yyyy"
-    for col, width in zip("ABCDE", [12, 14, 14, 16, 10]):
-        ws.column_dimensions[col].width = width
-
-    wb.save(xlsx_path)
-
-
-# --- main -----------------------------------------------------------------
-
-def main():
-    excel_path = find_excel()
-    oplrun     = find_oplrun()
+    oplrun = encontrar_oplrun()
+    if not oplrun:
+        print("ERRO: oplrun não encontrado. Define OPLRUN ou põe-no no PATH.", file=sys.stderr)
+        return 1
     print(f"oplrun : {oplrun}")
-    print(f"Excel  : {excel_path}")
 
-    data_inicio, ucs, anos, exames, dia_atrib, ultima = ler_input(excel_path)
-    print(f"Lidos {len(ucs)} UCs. Data início = {data_inicio.date()}")
+    try:
+        res = correr_modelo(inst, SAIDA, oplrun, excel.name)
+    except RuntimeError as e:
+        print(f"ERRO: {e}", file=sys.stderr)
+        return 1
+    if res is None:
+        print("\nSem solução: as regras hard não se conseguem cumprir todas com estes dados.", file=sys.stderr)
+        conflito = regras_em_conflito(SAIDA, oplrun)
+        if conflito:
+            print("Restrições em conflito (ver docs/regras.md):", file=sys.stderr)
+            for c in conflito:
+                print(f"  {c}", file=sys.stderr)
+        print(f"Logs em {SAIDA}", file=sys.stderr)
+        return 1
 
-    escrever_dat(DAT_FILE, ucs, anos, exames, dia_atrib, ultima)
-    print(f"Escrito {DAT_FILE.name}")
+    checker.escrever_calendario_csv(res.marcacoes, SAIDA / "calendario.csv")
+    gravou = escrever_excel(excel, inst, res.marcacoes)
+    print(f"\n{len(res.marcacoes)} exames marcados -> "
+          + (f"folha '{FOLHA_OUTPUT}' de {excel.name} e " if gravou else "") + f"{SAIDA / 'calendario.csv'}\n")
 
-    CSV_RESULT.unlink(missing_ok=True)
-    correr_oplrun(oplrun)
-
-    marcacoes = ler_resultado(CSV_RESULT)
-    escrever_output(excel_path, data_inicio, marcacoes)
-    print(f"Concluído. {len(marcacoes)} exames marcados em {excel_path}.")
+    rel = checker.verificar(inst, res.marcacoes)
+    checker.imprimir(inst, res.marcacoes, rel)
+    problemas = comparar(res.totais, rel)
+    if not rel.viavel or problemas:
+        print("\nATENÇÃO: o modelo e o checker não concordam:", file=sys.stderr)
+        for p in problemas:
+            print(f"  {p}", file=sys.stderr)
+        if not rel.viavel:
+            print("  o calendário do modelo viola regras hard segundo o checker -> BUG", file=sys.stderr)
+        return 2
+    print("O checker confirma os valores do modelo, regra a regra.")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

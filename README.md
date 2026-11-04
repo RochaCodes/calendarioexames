@@ -1,48 +1,130 @@
-# Optimizing-the-exam-schedule
+# calendarioexames
 
-Modelo OPL/CPLEX para gerar o calendário de exames. O resultado é exportado
-para `Dados.xlsx` (folha `resultado_exames`).
+Gerador do calendário de exames da L.EIC (FEUP) com IBM ILOG CPLEX (OPL) e Python.
 
-A exportação tem **duas variantes**, uma por sistema operativo, porque o driver
-Excel do OPL só existe no Windows.
+Continua o projeto [Optimizing-the-exam-schedule](https://github.com/gamicmf/Optimizing-the-exam-schedule)
+(Projeto Integrador da L.EIC). O histórico original foi mantido. As alterações
+feitas a partir daí estão resumidas no fim deste ficheiro.
 
----
+## Estrutura
 
-## Windows — Excel nativo (via CPLEX)
+| Ficheiro | O que faz |
+|---|---|
+| `modelo/exames.mod` | O modelo. Cada restrição tem o nome da regra que implementa. |
+| `instancia.py` | Lê e valida o Excel, constrói o calendário da época e escreve o `.dat`. |
+| `run_cplex.py` | Pipeline: Excel → `.dat` → `oplrun` → Excel e CSV → checker. |
+| `checker.py` | Verifica qualquer calendário regra a regra, sem usar o modelo. |
+| `docs/regras.md` | Catálogo de regras: id, fonte, tipo, peso e decisões de interpretação. |
+| `dados/exemplo.xlsx` | Exemplo de entrada (instância do 1.º semestre usada no projeto). |
+| `dados/exemplo.dat` | O mesmo exemplo em `.dat`, para correr só o modelo ou usar o IDE do CPLEX. |
+| `tests/` | Testes (`unittest`). Os de `test_modelo.py` precisam do CPLEX. |
 
-Ficheiros:
+## Requisitos
 
-- `FinalV3_win.mod` — escreve directamente em `Dados.xlsx` usando
-  `SheetConnection` + `to SheetWrite`.
-- `run_win.bat` — lança o `oplrun`.
+- IBM ILOG CPLEX Optimization Studio, com o `oplrun` (testado com a versão 22.2).
+  O `run_cplex.py` procura-o na variável `OPLRUN`, no `PATH` e nas pastas de
+  instalação habituais em Windows, macOS e Linux.
+- Python 3.9 ou mais recente e `pip install -r requirements.txt`.
 
-Como correr:
-  run_win.bat
+## Como correr
 
+```sh
+cp dados/exemplo.xlsx Dados.xlsx       # Dados.xlsx não vai para o git
+python run_cplex.py Dados.xlsx
+```
 
-Requisitos:
-- `Dados.xlsx` fechado durante a execução.
+O pipeline:
 
----
+1. valida o Excel e, se encontrar problemas, diz a UC e a célula;
+2. corre o modelo;
+3. escreve o calendário na folha `output` do Excel e em `saida/calendario.csv`;
+4. mostra o calendário e o resultado do checker para cada regra;
+5. compara os totais do modelo com os do checker. Numa solução ótima têm de ser
+   iguais; se não forem, o pipeline avisa e termina com código 2.
 
-## macOS — CSV + Python
+Se não houver solução, o pipeline corre o conflict refiner do CPLEX e lista as
+restrições em conflito pelo nome (por exemplo, `R3_DiaFixo["AMI"]` e
+`R4_AnosSeguidos[1][6]`).
 
-Ficheiros:
+Opções:
 
-- `FinalV3_mac.mod` — escreve `resultado.csv` via `IloOplOutputFile`.
-- `run_mac.sh` — corre o `oplrun` e depois converte o CSV em `Dados.xlsx`
-  (folha `resultado_exames`) com `python3` + `openpyxl`.
+- `--sexta-segunda-seguidos`: sexta → segunda conta como dias seguidos (decisão I3).
+- `--so-dat [--dat CAMINHO]`: só gera o `.dat`. Foi assim que se gerou o
+  `dados/exemplo.dat`.
 
-Como correr:
-  chmod +x run_mac.sh    # só na primeira vez
-  ./run_mac.sh
+Só o modelo, sem Python:
 
+```sh
+oplrun modelo/exames.mod dados/exemplo.dat
+```
 
-Requisitos:
-  python3 -m pip install openpyxl
+Verificar um calendário feito noutro lado, por exemplo um mapa aprovado:
 
+```sh
+python checker.py Dados.xlsx mapa.csv  # mapa.csv: UC;Data;Turno  (ex.: AMI;12/01/2026;Manhã)
+```
 
-## Ficheiros partilhados
+Testes:
 
-- `FinalV3.dat` — dados de entrada do modelo.
-- `Dados.xlsx` — destino dos resultados (folha `resultado_exames`).
+```sh
+python -m unittest discover -s tests -t .
+```
+
+## Formato do Excel
+
+Folha `input`:
+
+| Célula / coluna | Conteúdo |
+|---|---|
+| `D1` | Data de início da época (um dia útil). |
+| `D2` | Data de fim da época (opcional; por omissão, 15 dias úteis). |
+| linha 3 | Cabeçalhos. A partir da linha 4, uma UC por linha, até à primeira linha sem UC. |
+| `A` UC, `B` Ano, `C` Exame_Final (0/1) | |
+| `D` Data atribuída | Dia fixo do exame. **Vazia = sem dia fixo.** |
+| `F` Data da última avaliação | Vazia = sem avaliação registada (a UC fica fora da regra S2). |
+
+As colunas `E` e `G` (fórmulas) são ignoradas.
+
+Folha `indisponibilidade` (opcional). Cada linha bloqueia um ano num intervalo
+de datas:
+
+| `A` Ano | `B` De | `C` Até | `D` Turno | `E` Nota |
+|---|---|---|---|---|
+| vazio = todos os anos | data | vazio = só o dia "De" | `Manhã`, `Tarde` ou vazio (os dois turnos) | texto livre |
+
+Sem esta folha, aplica-se a regra por omissão: o 1.º ano não tem exames nos
+primeiros 5 dias úteis (decisão I6).
+
+> **Excel antigo:** no `Dados.xlsx` do projeto, pôr a data de início na coluna D
+> queria dizer "sem dia fixo". Agora essa data é o 1.º dia da época. O pipeline
+> deteta este caso e pede para deixar essas células vazias.
+
+## Alterações em relação ao projeto original
+
+Bugs corrigidos (cada um tem um teste em `tests/`):
+
+- O modelo ficava ilimitado quando um ano tinha menos de 2 exames: `MinDistAno` não tinha limite superior.
+- Com um ano indisponível num dia, a restrição de dias seguidos deixava de penalizar os exames do ano a seguir.
+- A ordem pela última avaliação estava invertida: a UC avaliada há mais tempo ia para o fim (decisão I2).
+- A conversão de datas perdia o dia fixo quando era igual à data de início,
+  passava os fins de semana para sexta-feira sem avisar e tratava as UCs sem
+  data de avaliação como avaliadas no próprio dia.
+- O `teste.mod` tinha marcadores de conflito de merge. O README descrevia uma
+  variante "Windows nativa" que não existia.
+
+Reestruturação:
+
+- Um modelo (`modelo/exames.mod`) no lugar de 9 cópias, e um pipeline no lugar
+  de 3. Os scripts `.bat` e `.sh` e o `xlsx_to_dat.py`/`csv_to_xlsx.py` deixaram
+  de ser precisos.
+- O calendário é construído em Python: quais são os dias, quais contam como
+  seguidos (`Consecutivos`) e a distância entre eles (`DiaCalendario`). O modelo
+  deixou de fazer contas com datas, e o mesmo Excel dá sempre o mesmo resultado.
+- A disponibilidade passou a ser por ano, dia **e turno** (`Disponivel[ano][dia][turno]`).
+- Os conjuntos derivados (`ComExame`, `Grupo`, `MesmoAno`, `Ordem`) substituem as
+  guardas repetidas, e as variáveis só existem onde há restrições.
+- As restrições têm nome (ids de `docs/regras.md`) e os pesos estão nos dados.
+- O relatório e o "score" saíram do `.mod`. O score usava pesos diferentes dos
+  do objetivo e denominadores que não eram piores casos reais. No lugar deles
+  está o `checker.py`, que avalia qualquer calendário e confirma, regra a regra,
+  os valores do modelo.
