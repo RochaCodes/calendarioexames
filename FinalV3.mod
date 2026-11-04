@@ -19,7 +19,7 @@ dvar boolean PenalizaDiaSeguinte[1..Anos][Dias];
 dvar int+    PenalizaTurno[Dias][Turnos]; 
 dvar int+    DistanciaPrecedencia[UCs][UCs]; 
 dvar int+    PenalizaDescansoCurto[1..Anos][Dias]; 
-dvar int+    MinDistAno[1..Anos]; 
+dvar int     MinDistAno[1..Anos] in 0..card(Dias)-1; // limitada: um ano com <2 exames deixava o modelo ilimitado 
 
 // ======================================================
 // 						   PESOS 
