@@ -151,6 +151,9 @@ subject to {
 
     // --------------------------------------------------
     // 6. SOFT: Métrica de Precedência
+    // UltimaAval = dias desde a última avaliação. Se u1 foi avaliada há mais
+    // tempo do que u2, o exame de u1 deve vir antes do de u2 ("se uma UC tiver
+    // avaliação contínua mais tarde, o exame dela também deve ocorrer mais tarde").
     // --------------------------------------------------
     
     forall(u1, u2 in UCs : 
@@ -159,9 +162,9 @@ subject to {
        Ano[u1] == Ano[u2] &&
        UltimaAval[u1] > UltimaAval[u2] &&
        DiaAtribuido[u1] == 0 && DiaAtribuido[u2] == 0) {
-	    (sum(d in Dias, t in Turnos) ord(Dias, d) * X[u2][d][t])
-	    -
 	    (sum(d in Dias, t in Turnos) ord(Dias, d) * X[u1][d][t])
+	    -
+	    (sum(d in Dias, t in Turnos) ord(Dias, d) * X[u2][d][t])
 	    +1
 	    <= DistanciaPrecedencia[u1][u2];
 	}

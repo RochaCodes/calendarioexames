@@ -138,9 +138,9 @@ subject to {
        Ano[u1] == Ano[u2] &&
        UltimaAval[u1] > UltimaAval[u2] &&
        DiaAtribuido[u1] == 0 && DiaAtribuido[u2] == 0) {
-	    (sum(d in Dias, t in Turnos) ord(Dias, d) * X[u2][d][t])
-	    -
 	    (sum(d in Dias, t in Turnos) ord(Dias, d) * X[u1][d][t])
+	    -
+	    (sum(d in Dias, t in Turnos) ord(Dias, d) * X[u2][d][t])
 	    +1
 	    <= DistanciaPrecedencia[u1][u2];
 	}
