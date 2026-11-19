@@ -70,6 +70,17 @@ Testes:
 python -m unittest discover -s tests -t .
 ```
 
+### Sem CPLEX: `heuristica.py`
+
+```sh
+python heuristica.py Dados.xlsx        # escreve saida/calendario-heuristica.csv
+```
+
+Construção gulosa seguida de melhoria local (mover um exame, trocar dois).
+Não tem regras próprias: compara calendários com o `checker.py` (primeiro as
+violações hard, depois o objetivo). Não garante o ótimo nem prova que não há
+solução. No exemplo chega a −213 em menos de 1 s; o ótimo do CPLEX é −220.
+
 ## Formato do Excel
 
 Folha `input`:
