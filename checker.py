@@ -48,6 +48,7 @@ class Violacao:
     regra: str
     descricao: str
     custo: int = 1
+    ucs: tuple[str, ...] = ()  # UCs envolvidas (para a interface as destacar)
 
 
 @dataclass
@@ -100,14 +101,14 @@ def verificar(inst: Instancia, marcacoes: list[Marcacao]) -> Relatorio:
     for nome, ms in por_uc.items():
         u = inst.uc(nome)
         if u is None:
-            add(Violacao("R1_UmExame", f"{nome}: não existe na lista de UCs."))
+            add(Violacao("R1_UmExame", f"{nome}: não existe na lista de UCs.", ucs=(nome,)))
         elif not u.exame_final:
-            add(Violacao("R1_UmExame", f"{nome}: está marcada, mas não tem exame final nesta época."))
+            add(Violacao("R1_UmExame", f"{nome}: está marcada, mas não tem exame final nesta época.", ucs=(nome,)))
         elif len(ms) > 1:
-            add(Violacao("R1_UmExame", f"{nome}: tem {len(ms)} exames marcados.", len(ms) - 1))
+            add(Violacao("R1_UmExame", f"{nome}: tem {len(ms)} exames marcados.", len(ms) - 1, (nome,)))
     for u in inst.com_exame:
         if u.nome not in por_uc:
-            add(Violacao("R1_UmExame", f"{u.nome}: não tem exame marcado."))
+            add(Violacao("R1_UmExame", f"{u.nome}: não tem exame marcado.", ucs=(u.nome,)))
 
     # Daqui para a frente, só as marcações de UCs com exame (a primeira de cada).
     ex = {nome: ms[0] for nome, ms in por_uc.items() if (u := inst.uc(nome)) and u.exame_final}
@@ -116,21 +117,21 @@ def verificar(inst: Instancia, marcacoes: list[Marcacao]) -> Relatorio:
     # R2: o dia é da época e o ano da UC está disponível nesse turno.
     for nome, m in ex.items():
         if m.data not in dias:
-            add(Violacao("R2_Disponivel", f"{nome}: {_dia(m.data)} não é um dia útil da época."))
+            add(Violacao("R2_Disponivel", f"{nome}: {_dia(m.data)} não é um dia útil da época.", ucs=(nome,)))
         elif not inst.disponivel(ano[nome], inst.calendario.indice(m.data), m.turno):
             add(Violacao("R2_Disponivel", f"{nome}: o {ano[nome]}.º ano não pode ter exames em "
-                                          f"{_dia(m.data)} de {NOME_TURNO[m.turno].lower()}."))
+                                          f"{_dia(m.data)} de {NOME_TURNO[m.turno].lower()}.", ucs=(nome,)))
 
     # R3: dia fixo respeitado.
     for nome, m in ex.items():
         fixo = inst.uc(nome).dia_fixo
         if fixo and m.data != fixo:
-            add(Violacao("R3_DiaFixo", f"{nome}: devia ser em {_dia(fixo)} e está em {_dia(m.data)}."))
+            add(Violacao("R3_DiaFixo", f"{nome}: devia ser em {_dia(fixo)} e está em {_dia(m.data)}.", ucs=(nome,)))
 
     # R4: dois exames no mesmo dia só se os anos não forem o mesmo nem seguidos.
     for (n1, m1), (n2, m2) in combinations(sorted(ex.items()), 2):
         if m1.data == m2.data and _anos_vizinhos(ano[n1], ano[n2]):
-            add(Violacao("R4_AnosSeguidos", f"{n1} ({ano[n1]}.º) e {n2} ({ano[n2]}.º) no mesmo dia, {_dia(m1.data)}."))
+            add(Violacao("R4_AnosSeguidos", f"{n1} ({ano[n1]}.º) e {n2} ({ano[n2]}.º) no mesmo dia, {_dia(m1.data)}.", ucs=(n1, n2)))
 
     # Grupos {a, a+1} (com um só ano, o grupo é esse ano). S1 e S4 contam por grupo,
     # por isso um par de exames de um ano do meio conta nos dois grupos (decisão I9).
@@ -147,13 +148,13 @@ def verificar(inst: Instancia, marcacoes: list[Marcacao]) -> Relatorio:
             em_d2 = sorted(n for n in nomes if ex[n].data == d2)
             if em_d1 and em_d2:
                 add(Violacao("S1_DiaSeguido", f"anos {rotulo}: {', '.join(em_d1)} em {_dia(d1)} e "
-                                              f"{', '.join(em_d2)} em {_dia(d2)}."))
+                                              f"{', '.join(em_d2)} em {_dia(d2)}.", ucs=tuple(em_d1 + em_d2)))
             # S4: tarde de um dia seguida de manhã do dia seguinte, no mesmo grupo.
             tarde = sorted(n for n in em_d1 if ex[n].turno == TARDE)
             manha = sorted(n for n in em_d2 if ex[n].turno == MANHA)
             if tarde and manha:
                 add(Violacao("S4_DescansoCurto", f"anos {rotulo}: {', '.join(tarde)} em {_dia(d1)} à tarde e "
-                                                 f"{', '.join(manha)} em {_dia(d2)} de manhã."))
+                                                 f"{', '.join(manha)} em {_dia(d2)} de manhã.", ucs=tuple(tarde + manha)))
 
     # S2: a UC avaliada há mais tempo deve ter o exame antes. Custo = atraso + 1.
     pos = {n: (m.data - inst.inicio).days for n, m in ex.items()}
@@ -163,7 +164,7 @@ def verificar(inst: Instancia, marcacoes: list[Marcacao]) -> Relatorio:
             u1, u2 = inst.uc(n1), inst.uc(n2)
             if u1.ano == u2.ano and u1.ultima_aval < u2.ultima_aval and pos[n1] >= pos[n2]:
                 add(Violacao("S2_Ordem", f"{n1} (avaliada a {u1.ultima_aval:%d/%m}) devia vir antes de "
-                                         f"{n2} (avaliada a {u2.ultima_aval:%d/%m}).", pos[n1] - pos[n2] + 1))
+                                         f"{n2} (avaliada a {u2.ultima_aval:%d/%m}).", pos[n1] - pos[n2] + 1, (n1, n2)))
 
     # S3: menor distância, em dias de calendário, entre dois exames do mesmo ano.
     for a in sorted(set(ano.values())):
@@ -178,7 +179,7 @@ def verificar(inst: Instancia, marcacoes: list[Marcacao]) -> Relatorio:
     for (d, t), nomes in sorted(por_turno.items()):
         if len(nomes) > 1:
             add(Violacao("S5_TurnoUnico", f"{', '.join(sorted(nomes))} em {_dia(d)} de {NOME_TURNO[t].lower()}.",
-                         len(nomes) - 1))
+                         len(nomes) - 1, tuple(sorted(nomes))))
     return rel
 
 
