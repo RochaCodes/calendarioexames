@@ -50,6 +50,7 @@ def encontrar_oplrun() -> str | None:
     padroes = [
         r"C:\Program Files\IBM\ILOG\CPLEX_Studio*\opl\bin\x64_win64\oplrun.exe",
         "/Applications/CPLEX_Studio*/opl/bin/*/oplrun",
+        str(Path.home() / "Applications" / "CPLEX_Studio*" / "opl" / "bin" / "*" / "oplrun"),  # o .pkg 22.2 instala aqui
         "/opt/ibm/ILOG/CPLEX_Studio*/opl/bin/x86-64_linux/oplrun",
     ]
     candidatos = sorted((c for p in padroes for c in glob.glob(p)), reverse=True)  # versão mais recente primeiro

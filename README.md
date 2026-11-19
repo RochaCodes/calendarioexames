@@ -25,6 +25,8 @@ feitas a partir daí estão resumidas no fim deste ficheiro.
 - IBM ILOG CPLEX Optimization Studio, com o `oplrun` (testado com a versão 22.2).
   O `run_cplex.py` procura-o na variável `OPLRUN`, no `PATH` e nas pastas de
   instalação habituais em Windows, macOS e Linux.
+  Em macOS com Apple Silicon, o `.pkg` da versão 22.2 precisa do Rosetta 2
+  (`sudo softwareupdate --install-rosetta`) e instala em `~/Applications/CPLEX_Studio222`.
 - Python 3.9 ou mais recente e `pip install -r requirements.txt`.
 
 ## Como correr
