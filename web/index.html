@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Calendário de Exames</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+  <header class="topo">
+    <div class="topo-titulo">
+      <h1>Calendário de exames</h1>
+      <div id="info-ficheiro" class="info-ficheiro"></div>
+    </div>
+    <div class="topo-acoes" id="acoes" hidden>
+      <button type="button" class="btn" data-acao="abrir-excel" title="Abrir outro Excel com as UCs">Abrir Excel</button>
+      <button type="button" class="btn" data-acao="abrir-mapa" title="Abrir um calendário em CSV (UC;Data;Turno), por exemplo um mapa já aprovado">Abrir mapa</button>
+      <button type="button" class="btn" data-acao="ultimo" id="btn-ultimo" hidden title="Abrir o último calendário gerado pelo CPLEX">Último gerado</button>
+      <button type="button" class="btn btn-principal" data-acao="gerar" id="btn-gerar" title="Pedir ao CPLEX um calendário novo">Gerar calendário</button>
+      <button type="button" class="btn" data-acao="sugestao" id="btn-sugestao" title="Gerar um calendário rapidamente, sem CPLEX (pode não ser o melhor possível)">Sugestão rápida</button>
+      <span class="separador"></span>
+      <button type="button" class="btn" data-acao="desfazer" id="btn-desfazer" disabled title="Desfazer a última alteração">↶ Desfazer</button>
+      <button type="button" class="btn" data-acao="exportar-excel" title="Descarregar o calendário em Excel, com os problemas">Descarregar Excel</button>
+      <button type="button" class="btn" data-acao="exportar-csv" title="Descarregar o calendário em CSV (para voltar a abrir aqui)">CSV</button>
+    </div>
+  </header>
+
+  <input type="file" id="ficheiro-excel" accept=".xlsx" hidden>
+  <input type="file" id="ficheiro-mapa" accept=".csv,text/csv" hidden>
+
+  <div id="mensagens" class="mensagens" aria-live="polite"></div>
+
+  <!-- Ecrã inicial -->
+  <section id="inicio" class="inicio" hidden>
+    <div class="cartao inicio-cartao">
+      <h2>Ver e verificar o calendário de exames</h2>
+      <p>Abre o Excel com as unidades curriculares (folha <code>input</code>). Depois podes gerar um calendário,
+        abrir um que já exista (por exemplo, um mapa aprovado) ou marcar os exames à mão, arrastando-os.</p>
+      <p>Cada problema aparece com a <strong>regra</strong> que não é cumprida e os <strong>exames</strong> envolvidos.</p>
+      <div class="inicio-botoes">
+        <button type="button" class="btn btn-principal btn-grande" data-acao="abrir-excel">Abrir Excel…</button>
+        <button type="button" class="btn btn-grande" data-acao="exemplo" id="btn-exemplo" hidden>Usar o exemplo</button>
+      </div>
+      <p class="dica">Também podes largar o ficheiro <code>.xlsx</code> em cima desta janela.</p>
+    </div>
+  </section>
+
+  <!-- Aplicação -->
+  <main id="app" hidden>
+    <div id="resumo" class="resumo"></div>
+
+    <nav class="separadores" role="tablist">
+      <button type="button" role="tab" class="separador-btn ativo" data-sep="calendario">Calendário</button>
+      <button type="button" role="tab" class="separador-btn" data-sep="ucs">Unidades curriculares</button>
+      <button type="button" role="tab" class="separador-btn" data-sep="regras">Regras e interpretações</button>
+    </nav>
+
+    <section id="sep-calendario" class="sep">
+      <div class="calendario-layout">
+        <div class="calendario-principal">
+          <div class="barra-calendario">
+            <label class="opcao"><input type="checkbox" id="opt-sexta"> Sexta → segunda conta como dias seguidos</label>
+            <label class="opcao"><input type="checkbox" id="opt-so-problemas"> Mostrar só dias com problemas</label>
+            <span class="legenda">
+              <span class="leg leg-hard">problema obrigatório</span>
+              <span class="leg leg-soft">preferência não cumprida</span>
+              <span class="leg leg-bloq">ano indisponível</span>
+              <span class="leg leg-fixo">📌 dia fixo</span>
+            </span>
+          </div>
+          <div id="tabuleiro-espera" class="espera"></div>
+          <div class="grelha-envolvente"><table id="grelha" class="grelha"></table></div>
+        </div>
+        <aside class="painel">
+          <div id="detalhe" class="cartao detalhe" hidden></div>
+          <div class="cartao">
+            <div class="painel-cabecalho">
+              <h3>Problemas</h3>
+              <button type="button" class="btn btn-pequeno" data-acao="limpar-foco" id="btn-limpar-foco" hidden>Limpar destaque</button>
+            </div>
+            <div id="problemas"></div>
+          </div>
+          <div class="cartao">
+            <h3>Este calendário seria aceite?</h3>
+            <p class="dica">A tua opinião fica guardada com uma cópia do calendário, para se perceber que regras faltam ou estão mal.</p>
+            <div class="escolhas" id="opiniao-escolhas">
+              <button type="button" class="escolha" data-opiniao="sim">Sim</button>
+              <button type="button" class="escolha" data-opiniao="com-alteracoes">Com alterações</button>
+              <button type="button" class="escolha" data-opiniao="nao">Não</button>
+            </div>
+            <textarea id="opiniao-texto" rows="3" placeholder="Porquê? Por exemplo: “dois exames do 2.º ano em dias seguidos não pode ser”"></textarea>
+            <button type="button" class="btn btn-principal" data-acao="registar-opiniao">Registar opinião</button>
+            <div id="opinioes" class="opinioes"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section id="sep-ucs" class="sep" hidden>
+      <div class="cartao">
+        <div class="barra-calendario">
+          <label class="opcao">Ano:
+            <select id="filtro-ano"><option value="">todos</option></select>
+          </label>
+          <label class="opcao"><input type="text" id="filtro-texto" placeholder="Procurar UC…"></label>
+        </div>
+        <div class="tabela-envolvente"><table id="tabela-ucs" class="tabela"></table></div>
+      </div>
+    </section>
+
+    <section id="sep-regras" class="sep" hidden>
+      <div class="cartao">
+        <h2>As regras, tal como foram interpretadas</h2>
+        <p>Estas são as regras que o gerador e a verificação usam. Algumas não estão claras nos documentos e foi preciso
+          tomar uma <strong>decisão de interpretação</strong>. Diz se cada uma está certa e, se não estiver, como devia ser.
+          As respostas ficam guardadas automaticamente.</p>
+        <div class="barra-calendario">
+          <label class="opcao">O teu nome (opcional): <input type="text" id="fb-pessoa"></label>
+          <button type="button" class="btn" data-acao="exportar-feedback">Descarregar respostas (CSV)</button>
+          <span id="fb-estado" class="dica"></span>
+        </div>
+      </div>
+      <div id="lista-regras"></div>
+    </section>
+  </main>
+
+  <div id="ocupado" class="ocupado" hidden><div class="ocupado-caixa"><div class="roda"></div><span id="ocupado-texto">A trabalhar…</span></div></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

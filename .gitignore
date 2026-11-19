@@ -16,3 +16,6 @@ totais.csv
 # Dados de entrada locais (cada utilizador tem o seu)
 Dados.xlsx
 ~$*.xlsx
+
+# Ambiente Python local (criado pelo abrir-interface)
+.venv/

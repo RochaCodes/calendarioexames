@@ -14,6 +14,7 @@ feitas a partir daí estão resumidas no fim deste ficheiro.
 | `instancia.py` | Lê e valida o Excel, constrói o calendário da época e escreve o `.dat`. |
 | `run_cplex.py` | Pipeline: Excel → `.dat` → `oplrun` → Excel e CSV → checker. |
 | `checker.py` | Verifica qualquer calendário regra a regra, sem usar o modelo. |
+| `interface.py`, `web/` | Interface no browser para ver, verificar e ajustar o calendário (ver abaixo). |
 | `docs/regras.md` | Catálogo de regras: id, fonte, tipo, peso e decisões de interpretação. |
 | `dados/exemplo.xlsx` | Exemplo de entrada (instância do 1.º semestre usada no projeto). |
 | `dados/exemplo.dat` | O mesmo exemplo em `.dat`, para correr só o modelo ou usar o IDE do CPLEX. |
@@ -69,6 +70,36 @@ Testes:
 ```sh
 python -m unittest discover -s tests -t .
 ```
+
+## Interface para o secretariado
+
+```sh
+python interface.py        # abre http://127.0.0.1:8765 no browser
+```
+
+Sem terminal: duplo clique em `abrir-interface.command` (macOS) ou
+`abrir-interface.bat` (Windows). Da primeira vez criam o ambiente Python.
+
+O que dá para fazer:
+
+- abrir o Excel (botão ou arrastar o ficheiro para a janela); os erros do Excel
+  aparecem com a UC e a célula;
+- gerar o calendário com o CPLEX (só se o `oplrun` estiver instalado) ou, sem
+  CPLEX, com a "Sugestão rápida" (`heuristica.py`, ver abaixo); abrir
+  um mapa em CSV (por exemplo, um mapa aprovado) ou marcar os exames à mão;
+- ver o calendário por dia, turno e ano, com os turnos indisponíveis a cinzento;
+- ver cada problema com a regra violada e os exames envolvidos (clicar num
+  problema destaca os exames no calendário);
+- arrastar um exame para outro dia ou turno; a verificação corre a cada
+  alteração (com "Desfazer", também Ctrl/Cmd+Z);
+- descarregar o calendário em Excel (grelha, lista e problemas) ou em CSV;
+- no separador "Regras e interpretações", dizer se cada regra e cada decisão
+  de interpretação está certa, e registar se um calendário seria aceite.
+
+A verificação é a do `checker.py` e o texto das regras vem de
+`docs/regras.md`: a interface não tem uma cópia própria das regras.
+As respostas ficam em `saida/feedback.json` (fora do git) e podem ser
+descarregadas em CSV. O servidor só aceita ligações do próprio computador.
 
 ### Sem CPLEX: `heuristica.py`
 
