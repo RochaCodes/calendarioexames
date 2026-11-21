@@ -22,3 +22,7 @@ PesoOrdem = 3;
 PesoEspacamento = 20;
 PesoDescanso = 5;
 PesoTurnoUnico = 10;
+
+// Leituras das decisões de interpretação (docs/ambiguidades.json)
+R4MesmoAno = 1;    // I1
+SentidoOrdem = 1;  // I2

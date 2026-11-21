@@ -64,6 +64,24 @@ class TestModelo(unittest.TestCase):
     def test_um_so_ano_nao_pode_ter_dois_exames_no_mesmo_dia(self):
         self.resolver(instancia([uc("A", 1), uc("B", 1), uc("C", 1)], n_dias=3))
 
+    def test_i1_a_letra_deixa_o_mesmo_ano_no_mesmo_dia(self):
+        # Dois exames do 2.º ano com o mesmo dia fixo: impossível com a I1, possível à letra.
+        from dataclasses import replace
+        inst = instancia([uc("A", 2, fixo=dia(3)), uc("B", 2, fixo=dia(3)), uc("C", 1), uc("D", 3)])
+        self.assertIsNone(correr_modelo(inst, self.pasta, OPLRUN))
+        res, rel = self.resolver(replace(inst, r4_mesmo_ano=False))
+        datas = {m.uc: m.data for m in res.marcacoes}
+        self.assertNotEqual(datas["C"], dia(3))  # os anos seguidos continuam proibidos
+        self.assertNotEqual(datas["D"], dia(3))
+
+    def test_i2_sentido_inverso(self):
+        from dataclasses import replace
+        antiga, recente = SEGUNDA - timedelta(days=40), SEGUNDA - timedelta(days=5)
+        inst = instancia([uc("Antiga", 2, aval=antiga), uc("Recente", 2, aval=recente)], n_dias=6)
+        res, _ = self.resolver(replace(inst, s2_sentido=-1))
+        data = {mc.uc: mc.data for mc in res.marcacoes}
+        self.assertGreater(data["Antiga"], data["Recente"])
+
     def test_conflito_diz_as_regras(self):
         # Sem passar pela validação do Excel: dois dias fixos impossíveis chegam ao CPLEX.
         inst = instancia([uc("A", 2, fixo=dia(3)), uc("B", 2, fixo=dia(3))])

@@ -122,6 +122,9 @@ class Instancia:
     bloqueios: list[Bloqueio]
     pesos: dict[str, int] = field(default_factory=lambda: dict(PESOS))
     avisos: list[str] = field(default_factory=list)
+    # Leituras das decisões de interpretação que mudam regras (ver docs/ambiguidades.json).
+    r4_mesmo_ano: bool = True   # I1: a R4 também proíbe o mesmo ano (True) ou só anos seguidos (False)
+    s2_sentido: int = 1         # I2: 1 = a UC avaliada há mais tempo vai primeiro; -1 = o contrário
 
     @property
     def inicio(self) -> date:
@@ -412,6 +415,10 @@ def escrever_dat(inst: Instancia, caminho: Path, origem: str = "") -> None:
         "Consecutivos = {" + ", ".join(f"<{a},{b}>" for a, b in cal.consecutivos) + "};",
         "",
         *(f"{NOME_PESO_OPL[regra]} = {peso};" for regra, peso in inst.pesos.items()),
+        "",
+        "// Leituras das decisões de interpretação (docs/ambiguidades.json)",
+        f"R4MesmoAno = {int(inst.r4_mesmo_ano)};    // I1",
+        f"SentidoOrdem = {inst.s2_sentido};  // I2",
         "",
     ]
     caminho.write_text("\n".join(linhas), encoding="utf-8")

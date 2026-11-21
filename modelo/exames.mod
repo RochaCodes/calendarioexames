@@ -35,6 +35,10 @@ int PesoOrdem       = ...;
 int PesoDescanso    = ...;
 int PesoEspacamento = ...;
 
+// Leituras das decisões de interpretação (docs/ambiguidades.json)
+int R4MesmoAno = ...;    // I1: 1 = a R4 também proíbe dois exames do mesmo ano no mesmo dia; 0 = só anos seguidos
+int SentidoOrdem = ...;  // I2: 1 = a UC avaliada há mais tempo vai primeiro; -1 = o contrário
+
 // -------------------------- Conjuntos derivados ----------------------
 {string} ComExame = {u | u in UCs : ExameFinal[u] == 1};
 
@@ -42,16 +46,18 @@ int PesoEspacamento = ...;
 // Com um só ano, o grupo é esse ano.
 int NumGrupos = maxl(Anos - 1, 1);
 {string} Grupo[g in 1..NumGrupos] = {u | u in ComExame : Ano[u] == g || Ano[u] == g + 1};
+{int} AnosDoGrupo[g in 1..NumGrupos] = {a | a in 1..Anos : a == g || a == g + 1};
 
 tuple ParUC { string u1; string u2; }
 {ParUC} MesmoAno = {<u1, u2> | ordered u1, u2 in ComExame : Ano[u1] == Ano[u2]};
 
-// <u1, u2> = u1 foi avaliada há mais tempo, por isso o exame de u1 deve vir antes do de u2
+// <u1, u2> = o exame de u1 deve vir antes do de u2. Com SentidoOrdem = 1, u1 foi
+// avaliada há mais tempo; com -1, u1 foi avaliada mais recentemente (decisão I2).
 {ParUC} Ordem = {<u1, u2> | u1, u2 in ComExame :
                    Ano[u1] == Ano[u2]
                    && DiaAtribuido[u1] == 0 && DiaAtribuido[u2] == 0
-                   && DiasDesdeUltimaAval[u2] >= 0
-                   && DiasDesdeUltimaAval[u1] > DiasDesdeUltimaAval[u2]};
+                   && DiasDesdeUltimaAval[u1] >= 0 && DiasDesdeUltimaAval[u2] >= 0
+                   && SentidoOrdem * DiasDesdeUltimaAval[u1] > SentidoOrdem * DiasDesdeUltimaAval[u2]};
 
 {int} AnosComPares = {Ano[p.u1] | p in MesmoAno};
 int Horizonte = (max(d in Dias) DiaCalendario[d]) - (min(d in Dias) DiaCalendario[d]);
@@ -64,6 +70,8 @@ string PastaSaida = "";
 dvar boolean X[ComExame][Dias][Turnos];
 dexpr int DiaExame[u in ComExame] = sum(d in Dias, t in Turnos) DiaCalendario[d] * X[u][d][t];
 
+dvar boolean AnoNoDia[1..Anos][Dias];            // o ano tem algum exame nesse dia
+dvar boolean AnoNoTurno[1..Anos][Dias][Turnos];  // o ano tem algum exame nesse turno
 dvar boolean DiaSeguido[1..NumGrupos][Consecutivos];
 dvar boolean DescansoCurto[1..NumGrupos][Consecutivos];
 dvar int+    AtrasoOrdem[Ordem];
@@ -98,15 +106,23 @@ subject to {
     forall(u in ComExame : DiaAtribuido[u] != 0)
         R3_DiaFixo: sum(t in Turnos) X[u][DiaAtribuido[u]][t] == 1;
 
-    // R4: no mesmo dia, no máximo um exame de cada grupo {a, a+1}
-    // (o que proíbe também dois exames do mesmo ano no mesmo dia).
-    forall(g in 1..NumGrupos, d in Dias)
-        R4_AnosSeguidos: sum(u in Grupo[g], t in Turnos) X[u][d][t] <= 1;
+    // R4: não há exames de anos seguidos no mesmo dia. Com R4MesmoAno = 1
+    // (decisão I1), também não há dois exames do mesmo ano no mesmo dia.
+    forall(u in ComExame, d in Dias, t in Turnos)
+        R4_AnosSeguidos_Liga: X[u][d][t] <= AnoNoDia[Ano[u]][d];
+    forall(a in 1..Anos - 1, d in Dias)
+        R4_AnosSeguidos: AnoNoDia[a][d] + AnoNoDia[a + 1][d] <= 1;
+    forall(a in 1..Anos, d in Dias : R4MesmoAno == 1)
+        R4_AnosSeguidos_MesmoAno: sum(u in ComExame : Ano[u] == a, t in Turnos) X[u][d][t] <= 1;
 
-    // S1: penaliza exames do mesmo grupo em dias seguidos.
-    forall(g in 1..NumGrupos, c in Consecutivos)
-        S1_DiaSeguido: sum(u in Grupo[g], t in Turnos) (X[u][c.d1][t] + X[u][c.d2][t])
-                       <= 1 + DiaSeguido[g][c];
+    // S1: penaliza exames do mesmo grupo em dias seguidos (uma vez por grupo e par de dias).
+    // Usa os indicadores por ano, porque com a I1 à letra pode haver dois exames
+    // do mesmo grupo no mesmo dia.
+    forall(u in ComExame, d in Dias, t in Turnos)
+        S4_DescansoCurto_Liga: X[u][d][t] <= AnoNoTurno[Ano[u]][d][t];
+    forall(g in 1..NumGrupos, c in Consecutivos, a1 in 1..Anos, a2 in 1..Anos :
+           a1 in AnosDoGrupo[g] && a2 in AnosDoGrupo[g])
+        S1_DiaSeguido: AnoNoDia[a1][c.d1] + AnoNoDia[a2][c.d2] <= 1 + DiaSeguido[g][c];
 
     // S2: a UC avaliada há mais tempo deve ter o exame antes.
     // A penalização é o atraso, em dias de calendário, mais 1.
@@ -119,9 +135,9 @@ subject to {
 
     // S4: penaliza tarde seguida de manhã no dia seguinte, no mesmo grupo.
     // Acumula com S1: o mesmo par também conta como dias seguidos.
-    forall(g in 1..NumGrupos, c in Consecutivos)
-        S4_DescansoCurto: sum(u in Grupo[g]) (X[u][c.d1][2] + X[u][c.d2][1])
-                          <= 1 + DescansoCurto[g][c];
+    forall(g in 1..NumGrupos, c in Consecutivos, a1 in 1..Anos, a2 in 1..Anos :
+           a1 in AnosDoGrupo[g] && a2 in AnosDoGrupo[g])
+        S4_DescansoCurto: AnoNoTurno[a1][c.d1][2] + AnoNoTurno[a2][c.d2][1] <= 1 + DescansoCurto[g][c];
 
     // S5: penaliza mais de um exame no mesmo turno (qualquer ano).
     forall(d in Dias, t in Turnos)

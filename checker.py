@@ -77,9 +77,9 @@ class Relatorio:
             - self.pesos["S3_Espacamento"] * t["S3_Espacamento"]
 
 
-def _anos_vizinhos(a: int, b: int) -> bool:
-    """Anos que não podem ter exames no mesmo dia: o mesmo ano ou anos seguidos."""
-    return abs(a - b) <= 1
+def _anos_vizinhos(a: int, b: int, mesmo_ano: bool = True) -> bool:
+    """Anos que não podem ter exames no mesmo dia: anos seguidos e, com a decisão I1, o mesmo ano."""
+    return abs(a - b) == 1 or (mesmo_ano and a == b)
 
 
 def _seguidos(d1: date, d2: date, sexta_segunda: bool) -> bool:
@@ -88,7 +88,15 @@ def _seguidos(d1: date, d2: date, sexta_segunda: bool) -> bool:
     return salto == 1 or (sexta_segunda and salto == 3 and d1.weekday() == 4)
 
 
-def verificar(inst: Instancia, marcacoes: list[Marcacao]) -> Relatorio:
+def verificar(inst: Instancia, marcacoes: list[Marcacao], r4_mesmo_ano: bool | None = None) -> Relatorio:
+    """Verifica o calendário regra a regra.
+
+    As leituras das decisões de interpretação vêm da instância (inst.r4_mesmo_ano
+    para a I1, inst.s2_sentido para a I2, calendario.sexta_segunda_seguidos para
+    a I3). r4_mesmo_ano, se for dado, sobrepõe-se ao da instância.
+    """
+    if r4_mesmo_ano is None:
+        r4_mesmo_ano = inst.r4_mesmo_ano
     rel = Relatorio(pesos=dict(inst.pesos))
     add = rel.violacoes.append
     dias = set(inst.calendario.dias)
@@ -130,7 +138,7 @@ def verificar(inst: Instancia, marcacoes: list[Marcacao]) -> Relatorio:
 
     # R4: dois exames no mesmo dia só se os anos não forem o mesmo nem seguidos.
     for (n1, m1), (n2, m2) in combinations(sorted(ex.items()), 2):
-        if m1.data == m2.data and _anos_vizinhos(ano[n1], ano[n2]):
+        if m1.data == m2.data and _anos_vizinhos(ano[n1], ano[n2], r4_mesmo_ano):
             add(Violacao("R4_AnosSeguidos", f"{n1} ({ano[n1]}.º) e {n2} ({ano[n2]}.º) no mesmo dia, {_dia(m1.data)}.", ucs=(n1, n2)))
 
     # Grupos {a, a+1} (com um só ano, o grupo é esse ano). S1 e S4 contam por grupo,
@@ -156,13 +164,15 @@ def verificar(inst: Instancia, marcacoes: list[Marcacao]) -> Relatorio:
                 add(Violacao("S4_DescansoCurto", f"anos {rotulo}: {', '.join(tarde)} em {_dia(d1)} à tarde e "
                                                  f"{', '.join(manha)} em {_dia(d2)} de manhã.", ucs=tuple(tarde + manha)))
 
-    # S2: a UC avaliada há mais tempo deve ter o exame antes. Custo = atraso + 1.
+    # S2: a UC avaliada há mais tempo deve ter o exame antes (com s2_sentido = -1, a
+    # avaliada mais recentemente; decisão I2). Custo = atraso + 1.
     pos = {n: (m.data - inst.inicio).days for n, m in ex.items()}
     ordenaveis = [n for n in ex if inst.uc(n).ultima_aval and not inst.uc(n).dia_fixo]
     for n1 in ordenaveis:
         for n2 in ordenaveis:
             u1, u2 = inst.uc(n1), inst.uc(n2)
-            if u1.ano == u2.ano and u1.ultima_aval < u2.ultima_aval and pos[n1] >= pos[n2]:
+            antes = u1.ultima_aval < u2.ultima_aval if inst.s2_sentido == 1 else u1.ultima_aval > u2.ultima_aval
+            if u1.ano == u2.ano and antes and pos[n1] >= pos[n2]:
                 add(Violacao("S2_Ordem", f"{n1} (avaliada a {u1.ultima_aval:%d/%m}) devia vir antes de "
                                          f"{n2} (avaliada a {u2.ultima_aval:%d/%m}).", pos[n1] - pos[n2] + 1, (n1, n2)))
 

@@ -89,5 +89,22 @@ class TestRegrasSoft(unittest.TestCase):
         self.assertEqual(rel.objetivo, 10)
 
 
+class TestLeituras(unittest.TestCase):
+    def test_i1_a_letra(self):
+        from dataclasses import replace
+        inst = instancia([uc("A", 1), uc("B", 1), uc("C", 2)])
+        ms = [m("A", 6), m("B", 6, TARDE), m("C", 8)]
+        self.assertFalse(verificar(inst, ms).viavel)
+        self.assertTrue(verificar(replace(inst, r4_mesmo_ano=False), ms).viavel)
+        self.assertFalse(verificar(replace(inst, r4_mesmo_ano=False), ms + [m("C", 6)]).viavel)
+
+    def test_i2_sentido(self):
+        from dataclasses import replace
+        inst = instancia([uc("A", 2, aval=date(2025, 11, 1)), uc("B", 2, aval=date(2025, 12, 1))])
+        a_primeiro = [m("A", 1), m("B", 5)]
+        self.assertEqual(verificar(inst, a_primeiro).totais["S2_Ordem"], 0)
+        self.assertGreater(verificar(replace(inst, s2_sentido=-1), a_primeiro).totais["S2_Ordem"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()
