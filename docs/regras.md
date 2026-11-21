@@ -65,6 +65,23 @@ poderem discutir e mudar.
 - **I10.** Uma UC sem data da última avaliação fica fora da S2. Antes ficava com
   `UltimaAval = 0`, como se tivesse sido avaliada no dia de início da época.
 
+## Citações das fontes
+
+O texto literal da fonte de cada regra, para a rastreabilidade (regra ->
+citação -> decisões). Os relatórios da validação (`validacao.py`) mostram-no
+junto de cada violação. As que estão "por preencher" têm de ser copiadas dos
+documentos [E] e [N].
+
+- `R1_UmExame`: implícita (não há texto; cada UC com exame tem um exame).
+- `R2_Disponivel`: por preencher
+- `R3_DiaFixo`: por preencher
+- `R4_AnosSeguidos`: "Não marcar testes de anos seguidos no mesmo dia." [E]
+- `S1_DiaSeguido`: por preencher ("mancha de estudo") [N]
+- `S2_Ordem`: "Se uma UC tiver avaliação contínua mais tarde, talvez o exame dela também deva ocorrer mais tarde." [N]
+- `S3_Espacamento`: por preencher ("maximizar a distância") [N]
+- `S4_DescansoCurto`: por preencher ("descanso") [N]
+- `S5_TurnoUnico`: por preencher ("preferência para turno único") [N]
+
 ## Regras das fontes que o modelo ainda não tem
 
 | Regra | Fonte | Nota |
