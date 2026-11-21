@@ -1,0 +1,115 @@
+{
+  "_sobre": "Pontos de variação: as decisões de interpretação de docs/regras.md, com todas as leituras possíveis. Uma leitura com 'parametros' é executável: o checker, o modelo e a heurística podem usá-la. 'atual' é a leitura que o modelo segue hoje. O estado de cada ponto (em aberto, indício, provável, resolvido) é calculado pelo ambiguidades.py a partir dos mapas aprovados, das respostas aos exemplos e do registo em docs/decisoes.json.",
+  "pontos": [
+    {
+      "id": "I1",
+      "regras": ["R4_AnosSeguidos"],
+      "pergunta": "A R4 também proíbe dois exames do MESMO ano no mesmo dia?",
+      "trecho": "Não marcar testes de anos seguidos no mesmo dia.",
+      "atual": "b",
+      "leituras": [
+        {"id": "a", "texto": "Não: só anos seguidos (o texto à letra).", "parametros": {"r4_mesmo_ano": false}},
+        {"id": "b", "texto": "Sim: nem anos seguidos nem o mesmo ano.", "parametros": {"r4_mesmo_ano": true}}
+      ]
+    },
+    {
+      "id": "I2",
+      "regras": ["S2_Ordem"],
+      "pergunta": "A UC com avaliação contínua mais tarde deve ter o exame mais tarde, ou mais cedo?",
+      "trecho": "Se uma UC tiver avaliação contínua mais tarde, talvez o exame dela também deva ocorrer mais tarde.",
+      "atual": "a",
+      "leituras": [
+        {"id": "a", "texto": "Mais tarde: a UC avaliada há mais tempo tem o exame primeiro.", "parametros": {"s2_sentido": 1}},
+        {"id": "b", "texto": "Mais cedo: a UC avaliada mais recentemente tem o exame primeiro (o que o modelo antigo fazia).", "parametros": {"s2_sentido": -1}}
+      ]
+    },
+    {
+      "id": "I3",
+      "regras": ["S1_DiaSeguido", "S4_DescansoCurto"],
+      "pergunta": "Sexta-feira e a segunda-feira seguinte contam como dias seguidos?",
+      "trecho": "mancha de estudo",
+      "atual": "a",
+      "leituras": [
+        {"id": "a", "texto": "Não: o fim de semana dá dois dias de estudo.", "parametros": {"sexta_segunda": false}},
+        {"id": "b", "texto": "Sim: são dias úteis seguidos.", "parametros": {"sexta_segunda": true}}
+      ]
+    },
+    {
+      "id": "I4",
+      "regras": ["S5_TurnoUnico"],
+      "pergunta": "O que quer dizer \"turno único\"?",
+      "trecho": "preferência para turno único",
+      "atual": "a",
+      "leituras": [
+        {"id": "a", "texto": "No máximo um exame por manhã ou por tarde, somando todos os anos."},
+        {"id": "b", "texto": "Cada prova numa só sessão de sala de computadores (no email [E], 'turnos' são as sessões de uma prova)."}
+      ]
+    },
+    {
+      "id": "I5",
+      "regras": ["R4_AnosSeguidos"],
+      "pergunta": "A sobreposição de alunos mede-se pelo ano curricular ou pelos inscritos reais?",
+      "trecho": "sobreposição de inscritos",
+      "atual": "a",
+      "leituras": [
+        {"id": "a", "texto": "Pelo ano curricular da UC (os alunos com UCs em atraso não contam)."},
+        {"id": "b", "texto": "Pelos inscritos reais em cada par de UCs (precisa dos dados de inscrições)."}
+      ]
+    },
+    {
+      "id": "I6",
+      "regras": ["R2_Disponivel"],
+      "pergunta": "O 1.º ano fica sem exames na 1.ª semana da época?",
+      "trecho": "(não aparece nas fontes; vinha do gerador antigo)",
+      "atual": "a",
+      "leituras": [
+        {"id": "a", "texto": "Sim: o 1.º ano não tem exames nos primeiros 5 dias úteis.", "parametros": {"primeira_semana_1o_ano": true}},
+        {"id": "b", "texto": "Não: o 1.º ano pode ter exames em qualquer dia da época.", "parametros": {"primeira_semana_1o_ano": false}}
+      ]
+    },
+    {
+      "id": "I7",
+      "regras": ["S4_DescansoCurto", "S1_DiaSeguido"],
+      "pergunta": "Uma tarde seguida da manhã seguinte conta como 'dias seguidos' e como 'descanso curto', ou só como um deles?",
+      "trecho": "descanso",
+      "atual": "a",
+      "leituras": [
+        {"id": "a", "texto": "Conta nas duas (as penalizações somam)."},
+        {"id": "b", "texto": "Conta só como descanso curto."}
+      ]
+    },
+    {
+      "id": "I8",
+      "regras": ["S2_Ordem", "S3_Espacamento"],
+      "pergunta": "A distância entre exames conta-se em dias de calendário ou em dias úteis?",
+      "trecho": "maximizar a distância",
+      "atual": "a",
+      "leituras": [
+        {"id": "a", "texto": "Dias de calendário (de sexta a segunda são 3 dias)."},
+        {"id": "b", "texto": "Dias úteis (de sexta a segunda é 1 dia)."}
+      ]
+    },
+    {
+      "id": "I9",
+      "regras": ["S1_DiaSeguido", "S4_DescansoCurto"],
+      "pergunta": "Dois exames do 2.º ano em dias seguidos contam uma vez ou duas?",
+      "trecho": "mancha de estudo",
+      "atual": "a",
+      "leituras": [
+        {"id": "a", "texto": "Duas: contam por grupo de anos ({1,2} e {2,3}), como no modelo original."},
+        {"id": "b", "texto": "Uma: cada par de exames conta uma vez."}
+      ]
+    },
+    {
+      "id": "I10",
+      "regras": ["S2_Ordem"],
+      "pergunta": "Uma UC sem data da última avaliação entra na regra da ordem?",
+      "trecho": "(dados em falta)",
+      "atual": "a",
+      "leituras": [
+        {"id": "a", "texto": "Não: fica fora da S2."},
+        {"id": "b", "texto": "Sim, como avaliada no início da época (o que o modelo antigo fazia)."}
+      ]
+    }
+  ]
+}
