@@ -15,6 +15,11 @@ feitas a partir daí estão resumidas no fim deste ficheiro.
 | `run_cplex.py` | Pipeline: Excel → `.dat` → `oplrun` → Excel e CSV → checker. |
 | `checker.py` | Verifica qualquer calendário regra a regra, sem usar o modelo. |
 | `interface.py`, `web/` | Interface no browser para ver, verificar e ajustar o calendário (ver abaixo). |
+| `validacao.py`, `historico/` | Valida as regras contra mapas de anos anteriores (ver abaixo). |
+| `catalogo.py` | Lê o catálogo de regras de `docs/regras.md` (regra, fonte, citação, decisões). |
+| `ambiguidades.py`, `docs/ambiguidades.json` | Pontos de variação: as leituras possíveis de cada regra ambígua, as provas e o estado de cada uma. |
+| `exemplos.py` | Gera pares de calendários que distinguem as leituras de uma ambiguidade (perguntas para a secretaria). |
+| `extracao.py` | Extrai regras dos regulamentos com o Claude, com citação obrigatória e várias amostras. |
 | `docs/regras.md` | Catálogo de regras: id, fonte, tipo, peso e decisões de interpretação. |
 | `dados/exemplo.xlsx` | Exemplo de entrada (instância do 1.º semestre usada no projeto). |
 | `dados/exemplo.dat` | O mesmo exemplo em `.dat`, para correr só o modelo ou usar o IDE do CPLEX. |
@@ -113,6 +118,82 @@ Construção gulosa seguida de melhoria local (mover um exame, trocar dois).
 Não tem regras próprias: compara calendários com o `checker.py` (primeiro as
 violações hard, depois o objetivo). Não garante o ótimo nem prova que não há
 solução. No exemplo chega a −213 em menos de 1 s; o ótimo do CPLEX é −220.
+
+## Validação contra mapas de anos anteriores
+
+```sh
+python validacao.py        # escreve saida/validacao.md
+```
+
+Verifica os mapas de `historico/` (formato em `historico/README.md`) e liga
+cada resultado à regra, à citação da fonte e às decisões de interpretação:
+
+1. **Mapas aprovados**: uma regra hard violada num mapa aprovado indica uma
+   regra demasiado forte, uma interpretação errada ou uma exceção.
+2. **Decisões de interpretação**: para a I1, a I3 e a I6, diz se cada mapa
+   aprovado é a favor, contra ou inconclusivo.
+3. **Faltas semeadas**: gera mutantes de cada mapa que violam de propósito
+   uma regra hard e confirma que são rejeitados. Um mutante que passa indica
+   uma regra demasiado fraca.
+
+Por agora só há um mapa **sintético** (`historico/exemplo-sintetico`).
+
+## Ambiguidade: leituras, provas e perguntas
+
+As regras dos regulamentos nem sempre têm uma só leitura. Em vez de escolher
+uma às escondidas, cada ambiguidade é um **ponto de variação**
+(`docs/ambiguidades.json`) com todas as leituras. As leituras executáveis
+(hoje I1, I2, I3 e I6) mudam o checker, o modelo e a heurística.
+
+O estado de cada ponto junta três tipos de prova, por ordem de autoridade:
+
+1. **o registo oficial** (`docs/decisoes.json`): quem decidiu, quando e porquê;
+2. **as respostas na interface**: no separador "Perguntas" e no separador de regras;
+3. **os mapas aprovados** de `historico/`: uma leitura que um mapa aprovado viola é menos provável.
+
+```sh
+python exemplos.py Dados.xlsx   # pares de calendários que distinguem as leituras
+python validacao.py             # o relatório inclui o estado de cada ponto
+```
+
+Para cada ponto executável, o `exemplos.py` resolve o problema com cada
+leitura. Se os calendários forem iguais, fixa o dia de uma ou duas UCs para
+forçar a diferença; se mesmo assim não houver diferença, a ambiguidade não
+muda nada para esses dados. A interface mostra os pares no separador
+"Perguntas" ("qual destes calendários aceitaria?") e cada resposta passa a
+contar como prova.
+
+Um registo em `docs/decisoes.json`:
+
+```json
+[{"ponto": "I1", "leitura": "a", "quem": "Secretaria do DEI", "quando": "2026-11-25",
+  "porque": "dois exames do mesmo ano no mesmo dia são aceites se forem manhã e tarde",
+  "prova": "exemplo I1-1"}]
+```
+
+### Extração com LLM (`extracao.py`)
+
+```sh
+python3.12 -m venv .venv-llm && .venv-llm/bin/pip install -r requirements-llm.txt
+.venv-llm/bin/python extracao.py fontes/email.txt fontes/regras.txt --amostras 3
+```
+
+Usa o Claude (`claude-opus-5-5`) com saída em JSON Schema. Precisa de
+`ANTHROPIC_API_KEY` (ou `ant auth login`) e de Python >= 3.10, por isso tem o
+seu próprio ambiente. Salvaguardas:
+
+- **sem citação não há regra**: cada regra traz o trecho literal, e o código
+  confirma que o trecho está no documento (se não estiver, a regra é rejeitada);
+- **discordância é ambiguidade**: o documento é extraído várias vezes; trechos
+  formalizados de maneiras diferentes, ou encontrados só por algumas amostras,
+  passam a candidatos a pontos de variação, tal como as ambiguidades que o
+  próprio modelo assinala;
+- **na dúvida, preferência**: uma regra ambígua é proposta como soft.
+
+O relatório (`saida/extracao.md`) compara com o catálogo: regras encontradas,
+citações "por preencher" que se podem preencher e regras candidatas em falta.
+Os textos dos regulamentos ficam em `fontes/`, fora do git. Se o modelo
+recusar um pedido, a API repete-o noutro modelo (`fallbacks="default"`).
 
 ## Formato do Excel
 
