@@ -1,0 +1,10 @@
+{
+  "descricao": "SINTÉTICO: o calendário do CPLEX para dados/exemplo.xlsx, com dois desvios de propósito (AED e BD do 2.º ano no mesmo dia; FSC do 1.º ano na 1.ª semana). Serve só para testar a validação.",
+  "sintetico": true,
+  "ano_letivo": "exemplo",
+  "epoca": "normal 1.º S",
+  "estado": "aprovado",
+  "fonte": "gerado (não é um mapa real)",
+  "inicio": "2026-01-05",
+  "fim": "2026-01-23"
+}

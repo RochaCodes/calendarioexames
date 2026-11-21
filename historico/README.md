@@ -1,0 +1,78 @@
+# Mapas de exames de anos anteriores
+
+Cada pasta é um mapa. O `validacao.py` verifica-os contra as regras de
+`docs/regras.md` e escreve o relatório em `saida/validacao.md`.
+
+```sh
+python validacao.py                 # todos os mapas desta pasta
+python validacao.py historico/X     # só um
+```
+
+## Uma pasta por mapa
+
+```
+historico/2024-25-1S-normal/
+  mapa.csv        obrigatório
+  meta.json       recomendado
+  instancia.xlsx  se existir o Excel desse ano
+  ucs.csv         se não existir o Excel
+```
+
+**`mapa.csv`**: o mapa, no mesmo formato que o resto do projeto.
+
+```
+UC;Data;Turno
+AMI;12/01/2025;Manhã
+```
+
+**`ucs.csv`** (só sem Excel): o ano curricular de cada UC.
+
+```
+UC;Ano
+AMI;1
+```
+
+**`meta.json`**:
+
+```json
+{
+  "descricao": "Época normal do 1.º semestre de 2024/25, L.EIC",
+  "ano_letivo": "2024/25",
+  "epoca": "normal 1.º S",
+  "estado": "aprovado",
+  "fonte": "SIGARRA, Mapa de Exames L.EIC (consultado a 2026-11-20)",
+  "inicio": "2025-01-06",
+  "fim": "2025-01-24",
+  "indisponibilidade": [{"ano": 1, "de": "2025-01-06", "ate": "2025-01-10", "nota": "..."}]
+}
+```
+
+- `estado`: `aprovado` (o mapa que foi usado) ou outro valor, por exemplo
+  `rascunho` ou `rejeitado`. Só os aprovados contam como prova sobre as regras.
+- `inicio`/`fim`: datas da época. Sem elas, usa-se o primeiro e o último exame
+  do mapa, o que pode esconder dias livres no início e no fim.
+- `indisponibilidade`: só se se souber. Sem ela, nenhum ano fica bloqueado.
+
+## O que se perde sem o Excel desse ano
+
+Sem `instancia.xlsx` não se sabe que UCs tinham dia fixo nem a data da última
+avaliação, por isso a **R3** e a **S2** ficam por verificar. A indisponibilidade
+por omissão (decisão I6) também não é aplicada, porque é uma das decisões que a
+validação testa.
+
+## Onde arranjar os mapas
+
+- **SIGARRA:** o "Mapa de Exames" de cada curso é público e pode ser filtrado
+  por ano letivo (`exa_geral.mapa_de_exames?p_curso_id=…&p_ano_lectivo=…`).
+  Dá a UC, o dia e a hora. O ano curricular vem do plano de estudos.
+- **Secretariado do DEI:** os mapas aprovados de cada ano e, se houver, os
+  Excel usados para os fazer (com os dias fixos e as indisponibilidades).
+  Vale a pena pedir também versões **rejeitadas** ou alteradas, com o motivo:
+  são a melhor prova de regras em falta.
+
+## `exemplo-sintetico/`
+
+Não é um mapa real. É o calendário do CPLEX para `dados/exemplo.xlsx` com dois
+desvios de propósito (dois exames do 2.º ano no mesmo dia; um exame do 1.º ano
+na 1.ª semana), para mostrar o que o relatório deteta. Apagar quando houver
+mapas reais.
