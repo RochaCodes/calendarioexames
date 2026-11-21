@@ -19,3 +19,7 @@ Dados.xlsx
 
 # Ambiente Python local (criado pelo abrir-interface)
 .venv/
+.venv-llm/
+
+# Textos dos regulamentos (documentos internos), para o extracao.py
+fontes/
