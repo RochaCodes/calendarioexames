@@ -14,6 +14,8 @@ const S = {
   opiniao: null,
   porUc: {},           // nome -> {hard: [violações], soft: [violações]}
   cplex: false,
+  exemplos: null,      // saida/exemplos.json (perguntas que distinguem leituras)
+  pontos: null,        // estado de cada ponto de variação
 };
 
 const $ = (s) => document.querySelector(s);
@@ -284,6 +286,7 @@ function desenhar() {
   desenharOpinioes();
   if (!$("#sep-ucs").hidden) desenharUcs();
   if (!$("#sep-regras").hidden) desenharRegras();
+  if (!$("#sep-perguntas").hidden) desenharPerguntas();
 }
 
 function desenharResumo() {
@@ -554,10 +557,107 @@ function desenharRegras() {
   $("#lista-regras").innerHTML = h;
 }
 
+// ---------------------------------------------------------------- perguntas (exemplos que distinguem leituras)
+
+async function carregarPerguntas() {
+  const [ex, pontos] = await Promise.all([api("/api/exemplos"), api("/api/pontos")]);
+  S.exemplos = ex && ex.exemplos ? ex : null;
+  S.pontos = Array.isArray(pontos) ? pontos : [];
+  desenharPerguntas();
+}
+
+async function carregarPontos() {
+  S.pontos = await api("/api/pontos");
+  desenharPerguntas();
+}
+
+async function gerarExemplos() {
+  const r = await ocupado("A gerar as perguntas… (resolve o problema com cada leitura; pode demorar meio minuto)",
+    () => api("/api/exemplos/gerar", { method: "POST" }));
+  if (r.erros) return mensagem("Não foi possível gerar as perguntas:", "erro", r.erros);
+  S.exemplos = r;
+  desenharPerguntas();
+  mensagem(`${r.exemplos.length} pergunta(s) gerada(s) com ${r.motor}.`, "ok");
+}
+
+const RESPOSTAS = { A: "Só o A", B: "Só o B", ambos: "Os dois servem", nenhum: "Nenhum serve" };
+const CLASSE_ESTADO = { resolvido: "resolvido", "provável": "provavel", "indício": "indicio", "em conflito": "conflito", "em aberto": "aberto" };
+
+function parCalendarios(e) {
+  const muda = new Set(e.diferencas);
+  const porDia = (cal) => cal.reduce((m, x) => ((m[x.data] ||= []).push(x), m), {});
+  const a = porDia(e.calendario_A), b = porDia(e.calendario_B);
+  const dias = [...new Set([...Object.keys(a), ...Object.keys(b)])].sort();
+  const fichas = (xs) => (xs || []).map((x) =>
+    `<span class="mini ${muda.has(x.uc) ? "muda" : ""}">${esc(x.uc)} <span class="dica">${x.ano ?? "?"}.º ${NOME_TURNO[x.turno][0]}</span></span>`).join("") || '<span class="dica">—</span>';
+  return `<table class="par-calendarios"><thead><tr><th>Dia</th><th>Calendário A</th><th>Calendário B</th></tr></thead><tbody>
+    ${dias.map((d) => {
+      const difere = (a[d] || []).some((x) => muda.has(x.uc)) || (b[d] || []).some((x) => muda.has(x.uc));
+      return `<tr class="${difere ? "difere" : ""}"><td class="dia">${fmtData(d)}</td><td>${fichas(a[d])}</td><td>${fichas(b[d])}</td></tr>`;
+    }).join("")}</tbody></table>`;
+}
+
+function desenharPerguntas() {
+  if (S.exemplos === null && S.pontos === null) { carregarPerguntas().catch(erroGeral); return; }
+  const ex = S.exemplos;
+  $("#exemplos-info").textContent = ex
+    ? `Geradas a ${new Date(ex.gerado).toLocaleString("pt-PT")} com ${ex.motor}${ex.instancia ? ` para ${ex.instancia}` : ""}.`
+    : "Ainda não há perguntas para este Excel.";
+  const respostas = S.feedback.exemplos || {};
+  let h = "";
+  for (const e of ex?.exemplos || []) {
+    const r = respostas[e.id] || {};
+    const mais = (n, xs) => (n > xs.length ? ` (e mais ${n - xs.length})` : "");
+    h += `<div class="cartao exemplo" data-exemplo="${esc(e.id)}">
+      <div class="meta">${esc(e.ponto)} · ambiguidade</div>
+      <h3>${esc(e.pergunta_ponto)}</h3>
+      ${e.destaque_A.length ? `<div class="destaque"><strong>No calendário A:</strong> ${esc(e.destaque_A.join(" "))}${mais(e.n_destaque_A, e.destaque_A)}</div>` : ""}
+      ${e.destaque_B.length ? `<div class="destaque"><strong>No calendário B:</strong> ${esc(e.destaque_B.join(" "))}${mais(e.n_destaque_B, e.destaque_B)}</div>` : ""}
+      ${e.forcado ? `<p class="dica">Para mostrar a diferença, ${esc(e.forcado)}.</p>` : ""}
+      ${parCalendarios(e)}
+      <div class="pergunta"><strong>${esc(e.pergunta)}</strong></div>
+      <div class="escolhas">${Object.entries(RESPOSTAS).map(([k, t]) => `<button type="button" class="escolha ${r.resposta === k ? "ativa" : ""}" data-resp="${k}">${t}</button>`).join("")}</div>
+      <textarea rows="2" placeholder="Porquê? (por exemplo: “dois exames do mesmo ano no mesmo dia só se forem manhã e tarde”)">${esc(r.comentario || "")}</textarea>
+      <details class="porque"><summary>O que está em causa</summary>
+        <div class="decisao"><strong>A</strong> segue a leitura: ${esc(e.texto_A)}</div>
+        <div class="decisao"><strong>B</strong> segue a leitura: ${esc(e.texto_B)}</div>
+      </details>
+    </div>`;
+  }
+  for (const s of ex?.sem_diferenca || []) {
+    h += `<div class="cartao"><div class="meta">${esc(s.ponto)} · sem pergunta</div><strong>${esc(s.pergunta)}</strong><p class="dica">${esc(s.motivo)}</p></div>`;
+  }
+  $("#lista-exemplos").innerHTML = h;
+
+  const pontos = S.pontos || [];
+  $("#tabela-pontos").innerHTML = `<thead><tr><th>Ponto</th><th>Pergunta</th><th>Leitura atual</th><th>Estado</th><th>Leitura apoiada</th><th>Porquê</th></tr></thead><tbody>
+    ${pontos.map((p) => {
+      const atual = p.leituras.find((l) => l.id === p.atual);
+      const apoiada = p.leituras.find((l) => l.id === p.estado.leitura);
+      return `<tr><td>${esc(p.id)}</td><td style="white-space:normal;min-width:16rem">${esc(p.pergunta)}</td>
+        <td style="white-space:normal;min-width:12rem">${esc(p.atual)}: ${esc(atual?.texto || "")}</td>
+        <td><span class="estado ${CLASSE_ESTADO[p.estado.estado] || "aberto"}">${p.estado.aviso ? "⚠️ " : ""}${esc(p.estado.estado)}</span></td>
+        <td style="white-space:normal;min-width:12rem">${apoiada ? `${esc(apoiada.id)}: ${esc(apoiada.texto)}` : "—"}</td>
+        <td style="white-space:normal;min-width:14rem" class="dica">${esc(p.estado.porque)}${p.estado.aviso ? `<br><strong>${esc(p.estado.aviso)}</strong>` : ""}</td></tr>`;
+    }).join("")}</tbody>`;
+}
+
+function responderExemplo(bloco, resposta, comentario) {
+  const e = S.exemplos.exemplos.find((x) => x.id === bloco.dataset.exemplo);
+  const r = ((S.feedback.exemplos ||= {})[e.id] ||= {});
+  if (resposta !== undefined) r.resposta = r.resposta === resposta ? undefined : resposta;
+  if (comentario !== undefined) r.comentario = comentario;
+  Object.assign(r, { ponto: e.ponto, leitura_A: e.leitura_A, leitura_B: e.leitura_B, se_ambos: e.se_ambos,
+    quando: new Date().toISOString(), instancia: S.exemplos.instancia || "" });
+  bloco.querySelectorAll("[data-resp]").forEach((b) => b.classList.toggle("ativa", b.dataset.resp === r.resposta));
+  // Só a mudança de resposta recarrega o estado (recarregar redesenha os cartões e tirava o foco ao comentário).
+  guardarFeedback(resposta !== undefined ? () => carregarPontos().catch(erroGeral) : undefined);
+}
+
 // ---------------------------------------------------------------- feedback
 
 let temporizadorFb = null;
-function guardarFeedback() {
+function guardarFeedback(depois) {
   S.feedback.atualizado = new Date().toISOString();
   $("#fb-estado").textContent = "A guardar…";
   clearTimeout(temporizadorFb);
@@ -565,6 +665,7 @@ function guardarFeedback() {
     try {
       await postJson("/api/feedback", S.feedback);
       $("#fb-estado").textContent = "Guardado.";
+      if (typeof depois === "function") depois();
     } catch (e) {
       $("#fb-estado").textContent = "Não consegui guardar no servidor.";
     }
@@ -746,6 +847,7 @@ function ligarEventos() {
     "exportar-excel": exportarExcel,
     "exportar-feedback": exportarFeedback,
     "registar-opiniao": registarOpiniao,
+    "gerar-exemplos": gerarExemplos,
     "limpar-foco": () => { S.foco = null; desenhar(); },
     "fechar-detalhe": () => { S.selecionada = null; desenhar(); },
     "det-mover": () => {
@@ -804,6 +906,11 @@ function ligarEventos() {
       desenharOpinioes();
       return;
     }
+    const resp = ev.target.closest(".exemplo [data-resp]");
+    if (resp) {
+      responderExemplo(resp.closest(".exemplo"), resp.dataset.resp);
+      return;
+    }
     const av = ev.target.closest(".avaliacao [data-av]");
     if (av) {
       const bloco = av.closest(".avaliacao");
@@ -831,7 +938,9 @@ function ligarEventos() {
 
   document.addEventListener("input", (ev) => {
     const t = ev.target;
-    if (t.matches(".avaliacao textarea")) {
+    if (t.matches(".exemplo textarea")) {
+      responderExemplo(t.closest(".exemplo"), undefined, t.value);
+    } else if (t.matches(".avaliacao textarea")) {
       const { fbTipo, fbId } = t.closest(".avaliacao").dataset;
       ((S.feedback[fbTipo] ||= {})[fbId] ||= {}).comentario = t.value;
       guardarFeedback();

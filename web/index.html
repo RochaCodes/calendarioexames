@@ -53,6 +53,7 @@
       <button type="button" role="tab" class="separador-btn ativo" data-sep="calendario">Calendário</button>
       <button type="button" role="tab" class="separador-btn" data-sep="ucs">Unidades curriculares</button>
       <button type="button" role="tab" class="separador-btn" data-sep="regras">Regras e interpretações</button>
+      <button type="button" role="tab" class="separador-btn" data-sep="perguntas">Perguntas</button>
     </nav>
 
     <section id="sep-calendario" class="sep">
@@ -121,6 +122,25 @@
         </div>
       </div>
       <div id="lista-regras"></div>
+    </section>
+
+    <section id="sep-perguntas" class="sep" hidden>
+      <div class="cartao">
+        <h2>Perguntas para resolver ambiguidades</h2>
+        <p>Algumas regras podem ler-se de mais de uma maneira. Para cada uma, aparecem dois calendários que
+          <strong>só diferem nesse ponto</strong>. Diga qual aceitaria: a resposta decide como a regra deve ser lida.</p>
+        <div class="barra-calendario">
+          <button type="button" class="btn btn-principal" data-acao="gerar-exemplos">Gerar perguntas para este Excel</button>
+          <span id="exemplos-info" class="dica"></span>
+        </div>
+      </div>
+      <div id="lista-exemplos"></div>
+      <div class="cartao">
+        <h3>Estado das ambiguidades</h3>
+        <p class="dica">Junta os mapas de anos anteriores (pasta <code>historico/</code>), as respostas dadas aqui e o
+          registo oficial (<code>docs/decisoes.json</code>).</p>
+        <div class="tabela-envolvente"><table id="tabela-pontos" class="tabela"></table></div>
+      </div>
     </section>
   </main>
 

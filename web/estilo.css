@@ -210,6 +210,22 @@ textarea { width: 100%; font: inherit; font-size: .9rem; padding: .45rem .55rem;
 .decisao-bloco { margin-top: .75rem; padding-left: .75rem; border-left: 3px solid #c7d2fe; }
 .decisao-bloco .decisao-titulo { font-weight: 600; font-size: .9rem; }
 
+/* Perguntas */
+.par-calendarios { border-collapse: collapse; width: 100%; font-size: .86rem; margin: .5rem 0 .75rem; }
+.par-calendarios th, .par-calendarios td { border-bottom: 1px solid var(--linha); padding: .3rem .45rem; text-align: left; vertical-align: top; }
+.par-calendarios th { color: var(--suave); font-weight: 600; background: #f9fafb; }
+.par-calendarios td.dia { white-space: nowrap; color: var(--suave); width: 6rem; }
+.par-calendarios tr.difere td { background: #faf5ff; }
+.mini { display: inline-block; margin: 1px 2px; padding: .05rem .45rem; border-radius: 999px; border: 1px solid var(--linha-forte); background: #f3f4f6; font-size: .8rem; }
+.mini.muda { border-color: #a78bfa; background: #ede9fe; font-weight: 600; }
+.destaque { background: #faf5ff; border-left: 3px solid #a78bfa; padding: .45rem .65rem; border-radius: 4px; font-size: .88rem; margin: .4rem 0; }
+.estado { font-size: .78rem; font-weight: 600; padding: .05rem .5rem; border-radius: 4px; white-space: nowrap; }
+.estado.resolvido { background: var(--ok-fundo); color: var(--ok); }
+.estado.provavel { background: var(--principal-fundo); color: var(--principal); }
+.estado.indicio { background: var(--soft-fundo); color: var(--soft); }
+.estado.conflito { background: var(--hard-fundo); color: var(--hard); }
+.estado.aberto { background: #f3f4f6; color: var(--suave); }
+
 /* Ocupado */
 .ocupado { position: fixed; inset: 0; background: rgba(255,255,255,.6); display: flex; align-items: center; justify-content: center; z-index: 70; }
 .ocupado-caixa { background: #fff; border: 1px solid var(--linha); border-radius: var(--raio); padding: 1rem 1.4rem; display: flex; gap: .75rem; align-items: center; box-shadow: 0 6px 20px rgba(0,0,0,.12); }

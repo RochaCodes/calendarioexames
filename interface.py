@@ -33,11 +33,11 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 import checker
+from catalogo import ler_regras
 from instancia import DIAS_SEMANA, NOME_TURNO, TURNOS, ErroDados, Instancia, ler_excel
 
 PROJETO = Path(__file__).resolve().parent
 WEB = PROJETO / "web"
-REGRAS_MD = PROJETO / "docs" / "regras.md"
 EXEMPLO = PROJETO / "dados" / "exemplo.xlsx"
 SAIDA = PROJETO / "saida"
 FEEDBACK = SAIDA / "feedback.json"
@@ -121,48 +121,6 @@ def relatorio_json(rel: checker.Relatorio) -> dict:
 
 
 # ----------------------------------------------------------------------
-# Catálogo de regras (de docs/regras.md, para não haver duas versões do texto)
-# ----------------------------------------------------------------------
-
-def _sem_md(s: str) -> str:
-    return re.sub(r"\*\*|`", "", s).strip()
-
-
-def ler_regras() -> dict:
-    texto = REGRAS_MD.read_text(encoding="utf-8")
-    seccoes = re.split(r"^## ", texto, flags=re.MULTILINE)
-
-    def seccao(titulo: str) -> str:
-        return next((s for s in seccoes if s.startswith(titulo)), "")
-
-    def linhas_tabela(s: str) -> list[list[str]]:
-        linhas = []
-        for l in s.splitlines():
-            if l.startswith("|") and not re.match(r"^\|[\s\-|]+\|$", l):
-                linhas.append([c.strip() for c in l.strip().strip("|").split("|")])
-        return linhas[1:]  # sem o cabeçalho
-
-    regras = []
-    for c in linhas_tabela(seccao("Regras no modelo")):
-        if len(c) < 6:
-            continue
-        regras.append({"id": _sem_md(c[0]), "texto": _sem_md(c[1]), "tipo": c[2], "peso": c[3],
-                       "fonte": c[4], "decisoes": re.findall(r"I\d+", c[5])})
-
-    decisoes = {}
-    for m in re.finditer(r"^- \*\*(I\d+)\.\*\*\s+(.*?)(?=^- \*\*I\d+\.|\Z)",
-                         seccao("Decisões de interpretação"), flags=re.MULTILINE | re.DOTALL):
-        decisoes[m.group(1)] = _sem_md(" ".join(m.group(2).split()))
-
-    fontes = {m.group(1): _sem_md(m.group(2))
-              for m in re.finditer(r"^- \*\*\[(\w)\]\*\*:\s*(.*)$", texto, flags=re.MULTILINE)}
-
-    em_falta = [{"regra": _sem_md(c[0]), "fonte": c[1], "nota": _sem_md(c[2])}
-                for c in linhas_tabela(seccao("Regras das fontes que o modelo ainda não tem")) if len(c) >= 3]
-    return {"regras": regras, "decisoes": decisoes, "fontes": fontes, "emFalta": em_falta}
-
-
-# ----------------------------------------------------------------------
 # Ações
 # ----------------------------------------------------------------------
 
@@ -182,6 +140,16 @@ def abrir_excel(conteudo: bytes, nome: str, sexta_segunda: bool) -> dict:
     with ESTADO.lock:
         ESTADO.excel, ESTADO.nome, ESTADO.sexta_segunda, ESTADO.inst = conteudo, nome, sexta_segunda, inst
     return {"instancia": instancia_json(inst, nome)}
+
+
+def pontos_json() -> list[dict]:
+    """Estado de cada ponto de variação: mapas de historico/, respostas na interface e registo."""
+    import validacao
+    mapas, _ = validacao.carregar_todos([validacao.HISTORICO]) if validacao.HISTORICO.exists() else ([], [])
+    return [{"id": d["ponto"]["id"], "pergunta": d["ponto"]["pergunta"], "atual": d["ponto"]["atual"],
+             "leituras": d["ponto"]["leituras"], "regras": d["ponto"]["regras"], "trecho": d["ponto"]["trecho"],
+             "estado": d["estado"], "nMapas": len(d["evidencias"]), "humanas": d["humanas"]}
+            for d in validacao.analisar_decisoes(mapas)]
 
 
 def instancia_atual() -> Instancia:
@@ -351,6 +319,12 @@ class Pedido(BaseHTTPRequestHandler):
                 self._json(ler_regras())
             elif url.path == "/api/feedback":
                 self._json(json.loads(FEEDBACK.read_text(encoding="utf-8")) if FEEDBACK.exists() else {})
+            elif url.path == "/api/exemplos":
+                import exemplos
+                ficheiro = exemplos.EXEMPLOS_JSON
+                self._json(json.loads(ficheiro.read_text(encoding="utf-8")) if ficheiro.exists() else {})
+            elif url.path == "/api/pontos":
+                self._json(pontos_json())
             elif url.path == "/api/ultimo":
                 for c in (SAIDA / "interface" / "calendario.csv", SAIDA / "calendario.csv"):
                     if c.exists():
@@ -387,6 +361,13 @@ class Pedido(BaseHTTPRequestHandler):
                 self._json(ler_mapa_csv(self._corpo().decode("utf-8-sig", errors="replace"), nome))
             elif url.path == "/api/gerar":
                 self._json(gerar())
+            elif url.path == "/api/exemplos/gerar":
+                import exemplos
+                res = exemplos.gerar_exemplos(instancia_atual(), exemplos.Resolvedor())
+                res["instancia"] = ESTADO.nome
+                exemplos.EXEMPLOS_JSON.parent.mkdir(parents=True, exist_ok=True)
+                exemplos.EXEMPLOS_JSON.write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
+                self._json(res)
             elif url.path == "/api/sugestao":
                 import heuristica
                 self._json({"marcacoes": marcacoes_json(heuristica.gerar(instancia_atual(), segundos=10))})
