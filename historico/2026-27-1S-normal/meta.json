@@ -1,0 +1,18 @@
+{
+  "descricao": "Época normal do 1.º semestre de 2026/27, L.EIC, tal como está publicada no SIGARRA. Junta os exames da época normal e os mini-testes marcados dentro da época: é aí que a maior parte das UCs tem a última prova.",
+  "ano_letivo": "2026/27",
+  "epoca": "normal 1.º S",
+  "estado": "aprovado",
+  "fonte": "SIGARRA, Mapa de Exames L.EIC (curso 22841), consultado a 2026-12-10 com sessão de estudante",
+  "inicio": "2027-01-04",
+  "fim": "2027-01-22",
+  "notas": [
+    "inicio/fim: datas da chamada 'Época Normal (1ºS)' de toda a FEUP (há exames de 04/01 a 22/01). A L.EIC só tem provas de 11/01 a 22/01.",
+    "Turno: Manhã se a prova começa antes das 13:00; Tarde se começa às 13:00 ou depois (as das 17:00 e 17:30 contam como Tarde).",
+    "Exames da época normal: AED, F II, RC, BD. Mini-testes dentro da época: LBAW, AM I, SO, FSC, PFL, MD, FSI, FP.",
+    "Provas com duas sessões no mesmo dia, em salas de computadores: FP (14:30 e 17:00), SO (08:30 e 11:00), BD (08:30 e 10:30). Contam aqui como um exame. Interessa para a I4.",
+    "Fora do mapa: IADP e IADE (Competências Transversais, sessões às 17:00 em 06/01, 13/01 e 20/01); ALGA e IPC (só têm mini-teste em dezembro, 18/12 e 14/12).",
+    "O SIGARRA avisa que as provas sem salas atribuídas podem mudar de dia ou hora. Todas as deste mapa já têm salas.",
+    "sigarra.csv tem todas as provas da L.EIC publicadas (mini-testes, normal e recurso), sem cortes."
+  ]
+}

@@ -1,0 +1,45 @@
+Periodo;Data;UC;Tipo;Hora;Salas
+Mini-testes (1ºS);2026-12-10;FP;Prático;14:30-16:30;4
+Mini-testes (1ºS);2026-12-10;FP;Prático;17:00-19:00;4
+Mini-testes (1ºS);2026-12-11;BD;Prático;08:30-09:30;6
+Mini-testes (1ºS);2026-12-11;BD;Prático;10:00-11:00;6
+Mini-testes (1ºS);2026-12-12;AED;;08:30-10:30;5
+Mini-testes (1ºS);2026-12-12;AED;Prático;11:00-13:00;5
+Mini-testes (1ºS);2026-12-14;IPC;Teórico;16:30-18:30;4
+Mini-testes (1ºS);2026-12-18;ALGA;Teórico;14:30-16:30;5
+Mini-testes (1ºS);2027-01-06;IADP;;17:00-19:00;3
+Mini-testes (1ºS);2027-01-06;IADE;;17:00-19:00;3
+Mini-testes (1ºS);2027-01-12;LBAW;;08:30-11:00;8
+Mini-testes (1ºS);2027-01-12;AM I;Teórico;14:30-16:30;5
+Mini-testes (1ºS);2027-01-13;SO;Prático;08:30-10:30;4
+Mini-testes (1ºS);2027-01-13;SO;Prático;11:00-13:00;4
+Mini-testes (1ºS);2027-01-15;FSC;Teórico;11:30-13:00;6
+Mini-testes (1ºS);2027-01-15;PFL;Prático;17:00-19:00;10
+Mini-testes (1ºS);2027-01-19;MD;Teórico;11:30-13:00;6
+Mini-testes (1ºS);2027-01-21;FSI;Prático;14:30-15:30;7
+Mini-testes (1ºS);2027-01-22;FP;Prático;14:30-16:30;4
+Mini-testes (1ºS);2027-01-22;FP;Prático;17:00-19:00;4
+Época Normal (1ºS);2027-01-11;AED;Teórico;17:30-20:00;6
+Época Normal (1ºS);2027-01-13;IADP;;17:00-19:00;3
+Época Normal (1ºS);2027-01-13;IADE;;17:00-19:00;3
+Época Normal (1ºS);2027-01-15;F II;Teórico;17:30-20:00;5
+Época Normal (1ºS);2027-01-18;RC;Prático;17:30-19:00;12
+Época Normal (1ºS);2027-01-20;BD;Prático;08:30-10:00;4
+Época Normal (1ºS);2027-01-20;BD;Prático;10:30-12:00;4
+Época Normal (1ºS);2027-01-20;IADP;;17:00-19:00;3
+Época Normal (1ºS);2027-01-20;IADE;;17:00-19:00;3
+Época Recurso (1ºS);2027-01-25;LDTS;Prático;11:30-13:00;1
+Época Recurso (1ºS);2027-01-25;LBAW;Prático;14:30-15:30;1
+Época Recurso (1ºS);2027-01-25;ALGA;Teórico;17:30-20:30;1
+Época Recurso (1ºS);2027-01-27;AM I;Teórico;14:30-16:30;3
+Época Recurso (1ºS);2027-01-27;SO;Prático;17:30-20:00;2
+Época Recurso (1ºS);2027-01-28;RC;Prático;14:30-16:00;3
+Época Recurso (1ºS);2027-01-29;FSC;Teórico;11:30-13:30;1
+Época Recurso (1ºS);2027-02-01;PFL;Prático;14:30-16:30;1
+Época Recurso (1ºS);2027-02-01;F II;Teórico;17:30-20:00;2
+Época Recurso (1ºS);2027-02-02;MD;Teórico;17:30-20:30;1
+Época Recurso (1ºS);2027-02-03;BD;Prático;11:30-13:00;5
+Época Recurso (1ºS);2027-02-03;FSI;Prático;14:30-16:30;1
+Época Recurso (1ºS);2027-02-04;FP;Prático;11:30-13:30;2
+Época Recurso (1ºS);2027-02-04;IPC;Teórico;14:30-16:30;1
+Época Recurso (1ºS);2027-02-05;AED;Teórico;17:30-20:00;1

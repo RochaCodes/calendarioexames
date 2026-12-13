@@ -1,0 +1,17 @@
+{
+  "descricao": "Época de recurso do 1.º semestre de 2026/27, L.EIC, tal como está publicada no SIGARRA.",
+  "ano_letivo": "2026/27",
+  "epoca": "recurso 1.º S",
+  "estado": "aprovado",
+  "fonte": "SIGARRA, Mapa de Exames L.EIC (curso 22841), consultado a 2026-12-10 com sessão de estudante",
+  "inicio": "2027-01-25",
+  "fim": "2027-02-05",
+  "prova": false,
+  "prova_motivo": "falta saber se as regras da época normal valem no recurso",
+  "notas": [
+    "inicio/fim: primeiro e último dia de provas da L.EIC na chamada 'Época Recurso (1ºS)'.",
+    "Turno: Manhã se a prova começa antes das 13:00; Tarde se começa às 13:00 ou depois.",
+    "Não se sabe se as regras da época normal (por exemplo, a R4) valem também no recurso: é uma pergunta para a secretaria. Até lá, \"prova\": false tira este mapa das contagens e das decisões (aparece só nos exemplos do relatório).",
+    "Todas as provas, com horas e salas, estão em ../2026-27-1S-normal/sigarra.csv."
+  ]
+}

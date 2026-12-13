@@ -136,8 +136,10 @@ cada resultado à regra, à citação da fonte e às decisões de interpretaçã
    uma regra hard e confirma que são rejeitados. Um mutante que passa indica
    uma regra demasiado fraca.
 
-Por agora só há um mapa **sintético** (`historico/exemplo-sintetico`): aparece no
-relatório, mas não conta como prova para as decisões.
+Há as épocas normal e de recurso do 1.º semestre de 2026/27, tiradas do SIGARRA,
+e um mapa **sintético** (`historico/exemplo-sintetico`) que só serve para testar a
+ferramenta: aparece no relatório, mas não conta como prova para as decisões.
+O SIGARRA só mostra o ano letivo atual; os anos anteriores têm de vir do secretariado.
 
 ## Ambiguidade: leituras, provas e perguntas
 

@@ -66,18 +66,26 @@ validação testa.
 
 ## Onde arranjar os mapas
 
-- **SIGARRA:** o "Mapa de Exames" de cada curso é público e pode ser filtrado
-  por ano letivo (`exa_geral.mapa_de_exames?p_curso_id=…&p_ano_lectivo=…`).
-  Dá a UC, o dia e a hora. O ano curricular vem do plano de estudos.
+- **SIGARRA:** o "Mapa de Exames" da L.EIC (`exa_geral.mapa_de_exames?p_curso_id=22841`)
+  só abre com sessão iniciada (estudantes e pessoal) e só mostra as chamadas do
+  ano letivo atual: o parâmetro `p_ano_lectivo` é ignorado e a lista de
+  chamadas não tem anos anteriores. Dá a UC, o dia, a hora e as salas. O ano
+  curricular vem do plano de estudos (`cur_geral.cur_planos_estudos_view`).
+  Os mapas de anos anteriores têm de vir do secretariado.
 - **Secretariado do DEI:** os mapas aprovados de cada ano e, se houver, os
   Excel usados para os fazer (com os dias fixos e as indisponibilidades).
   Vale a pena pedir também versões **rejeitadas** ou alteradas, com o motivo:
   são a melhor prova de regras em falta.
 
-## `exemplo-sintetico/`
+## Mapas que já cá estão
 
-Não é um mapa real. É o calendário do CPLEX para `dados/exemplo.xlsx` com dois
-desvios de propósito (dois exames do 2.º ano no mesmo dia; um exame do 1.º ano
-na 1.ª semana), para mostrar o que o relatório deteta. Tem `"sintetico": true`
-no `meta.json`, por isso aparece na secção 1 do relatório mas não conta como
-prova.
+- `2026-27-1S-normal/` e `2026-27-1S-recurso/`: as épocas normal e de recurso
+  do 1.º semestre de 2026/27, tiradas do SIGARRA a 2026-12-10. As escolhas feitas
+  ao passar o mapa para `mapa.csv` (que provas contam, o corte entre manhã e
+  tarde, as datas da época) estão nas `notas` de cada `meta.json`. Todas as
+  provas publicadas, sem cortes, estão em `2026-27-1S-normal/sigarra.csv`.
+- `exemplo-sintetico/`: não é um mapa real. É o calendário do CPLEX para
+  `dados/exemplo.xlsx` com dois desvios de propósito (dois exames do 2.º ano no
+  mesmo dia; um exame do 1.º ano na 1.ª semana), para mostrar o que o relatório
+  deteta. Tem `"sintetico": true` no `meta.json`, por isso aparece na secção 1
+  do relatório mas não conta como prova para as decisões de interpretação.
