@@ -1,1 +1,18 @@
-[]
+[
+  {
+    "ponto": "I3",
+    "leitura": "a",
+    "quem": "Orientador do projeto (João Pascoal Faria)",
+    "quando": "2026-04-10",
+    "porque": "Nas notas da reunião: \"Dias consecutivos devem ser calculados com base em dias de calendário e não dias úteis\". Em dias de calendário, sexta e segunda não são seguidas.",
+    "prova": "Notas de reuniões, 10/4/2026 [R]; ver fontes/notas-reunioes.txt"
+  },
+  {
+    "ponto": "I8",
+    "leitura": "a",
+    "quem": "Orientador do projeto (João Pascoal Faria)",
+    "quando": "2026-04-20",
+    "porque": "Nas notas das reuniões, os dias contam-se em dias de calendário (10/4: \"Dias consecutivos devem ser calculados com base em dias de calendário e não dias úteis\"; 20/4: \"Usar dias de calendário, com segunda variável que indica em que dias podem existir exames\"). As distâncias da S2 e da S3 contam-se da mesma forma.",
+    "prova": "Notas de reuniões, 10/4/2026 e 20/4/2026 [R]; ver fontes/notas-reunioes.txt"
+  }
+]
