@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections import Counter
 from dataclasses import replace
 from datetime import datetime
 from itertools import combinations
@@ -33,7 +34,7 @@ from pathlib import Path
 
 import ambiguidades as amb
 import checker
-from instancia import TURNOS, ErroDados, Instancia, NOME_TURNO, ler_excel
+from instancia import TURNOS, ErroDados, Instancia, NOME_TURNO, ler_excel, texto_dat
 
 PROJETO = Path(__file__).resolve().parent
 SAIDA = PROJETO / "saida"
@@ -105,18 +106,38 @@ RECEITAS = {"I1": ("a", _forcar_i1), "I6": ("b", _forcar_i6)}
 # ----------------------------------------------------------------------
 
 def _destaque(p: dict, inst: Instancia, ms: list[checker.Marcacao], outra: dict) -> list[str]:
-    """O que, neste calendário, a outra leitura veria como problema."""
-    rel = checker.verificar(amb.aplicar(inst, outra["parametros"]), ms)
-    base = {v.descricao for v in checker.verificar(inst, ms).violacoes}
-    return [v.descricao for v in rel.violacoes if v.regra in p["regras"] and v.descricao not in base]
+    """O que, neste calendário, a outra leitura veria como problema, ou como problema maior.
+
+    Compara por (regra, UCs) e custo, não pelo texto: a mesma violação pode ter outro
+    texto ou contar mais vezes na outra leitura (I9). A S3 não tem violações: conta se
+    a outra leitura vir os exames de um ano mais perto uns dos outros (I8).
+    """
+    rel_o = checker.verificar(amb.aplicar(inst, outra["parametros"]), ms)
+    rel_b = checker.verificar(inst, ms)
+    base = Counter()
+    for v in rel_b.violacoes:
+        if v.regra in p["regras"]:
+            base[(v.regra, frozenset(v.ucs))] += v.custo
+    res, vistos = [], Counter()
+    for v in rel_o.violacoes:
+        if v.regra not in p["regras"]:
+            continue
+        k = (v.regra, frozenset(v.ucs))
+        vistos[k] += v.custo
+        if vistos[k] > base[k]:
+            res.append(v.descricao)
+    if "S3_Espacamento" in p["regras"]:
+        for a, d in sorted(rel_b.espacamento.items()):
+            o = rel_o.espacamento.get(a, d)
+            if o < d:
+                res.append(f"{a}.º ano: a menor distância entre dois exames passa de {d} para {o} dia(s).")
+    return res
 
 
 def _mesmos_dados(i1: Instancia, i2: Instancia) -> bool:
-    """As duas instâncias são o mesmo problema? (Os bloqueios comparam-se pela disponibilidade efetiva.)"""
-    def disp(i):
-        return [i.disponivel(a, d, t) for a in range(1, i.anos + 1)
-                for d in range(1, len(i.calendario.dias) + 1) for t in TURNOS]
-    return replace(i1, bloqueios=[]) == replace(i2, bloqueios=[]) and disp(i1) == disp(i2)
+    """As duas instâncias são o mesmo problema? Sim, se derem o mesmo .dat: o .dat tem tudo o
+    que o modelo e o checker usam (por exemplo, a disponibilidade efetiva e não os bloqueios)."""
+    return texto_dat(i1) == texto_dat(i2)
 
 
 def _cal_json(inst: Instancia, ms: list[checker.Marcacao]) -> list[dict]:
@@ -130,8 +151,7 @@ def gerar_exemplos(inst: Instancia, resolver: Resolvedor | None = None, pontos: 
     cache: dict = {}
 
     def resolver_com(inst_l: Instancia):
-        k = (inst_l.r4_mesmo_ano, inst_l.s2_sentido, inst_l.calendario.sexta_segunda_seguidos,
-             tuple(inst_l.bloqueios), tuple((u.nome, u.dia_fixo) for u in inst_l.ucs))
+        k = texto_dat(inst_l)  # o mesmo .dat é o mesmo problema, seja qual for a leitura
         if k not in cache:
             cache[k] = resolver(inst_l)
         return cache[k]
@@ -155,6 +175,8 @@ def gerar_exemplos(inst: Instancia, resolver: Resolvedor | None = None, pontos: 
         # Só há diferença real se um dos calendários tiver problemas na outra leitura.
         # Dois ótimos empatados que cumprem as duas leituras não distinguem nada.
         dest_a, dest_b = _destaque(p, inst_a, cal_a, lb), _destaque(p, inst_b, cal_b, la)
+        if _chave(cal_a) == _chave(cal_b):  # o mesmo calendário não serve de pergunta
+            dest_a, dest_b = [], []
         forcado = ""
         if not dest_a and not dest_b and p["id"] in RECEITAS:
             permissiva, receita = RECEITAS[p["id"]]

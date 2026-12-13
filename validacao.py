@@ -225,7 +225,7 @@ def analisar_decisoes(mapas: list[Mapa]) -> list[dict]:
     res = []
     for pt in pontos:
         evid = {}
-        if ambiguidades.executavel(pt):
+        if ambiguidades.mapas_distinguem(pt):
             for mp in aprovados:
                 # Sem o Excel desse ano, a S2 não tem datas de avaliação e não distingue nada.
                 if not mp.com_excel and pt["regras"] == ["S2_Ordem"]:

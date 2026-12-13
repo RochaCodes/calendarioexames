@@ -146,7 +146,10 @@ O SIGARRA só mostra o ano letivo atual; os anos anteriores têm de vir do secre
 As regras dos regulamentos nem sempre têm uma só leitura. Em vez de escolher
 uma às escondidas, cada ambiguidade é um **ponto de variação**
 (`docs/ambiguidades.json`) com todas as leituras. As leituras executáveis
-(hoje I1, I2, I3 e I6) mudam o checker, o modelo e a heurística.
+(todas menos a I4 e a I5, que precisam de dados de salas e de inscrições) mudam
+o checker, o modelo e a heurística. Na I7, na I8 e na I9 as leituras só mudam
+quanto conta cada caso, e não o que é violação, por isso os mapas aprovados não
+servem de prova: é preciso perguntar.
 
 O estado de cada ponto junta três tipos de prova, por ordem de autoridade:
 

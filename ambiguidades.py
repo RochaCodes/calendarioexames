@@ -48,6 +48,12 @@ def executavel(p: dict) -> bool:
     return all("parametros" in l for l in p["leituras"])
 
 
+def mapas_distinguem(p: dict) -> bool:
+    """Os mapas aprovados servem de prova? Não, se as leituras só mudarem quanto conta
+    cada caso (por exemplo, contar uma vez ou duas) e não o que conta como violação."""
+    return executavel(p) and p.get("mapas_distinguem", True)
+
+
 def leitura(p: dict, lid: str) -> dict | None:
     return next((l for l in p["leituras"] if l["id"] == lid), None)
 
@@ -68,6 +74,14 @@ def aplicar(inst: Instancia, parametros: dict) -> Instancia:
         elif k == "primeira_semana_1o_ano":
             sem = [b for b in inst.bloqueios if not b.nota.startswith(NOTA_OMISSAO)]
             inst = replace(inst, bloqueios=sem + (bloqueios_por_omissao(inst.calendario) if v else []))
+        elif k == "s1_s4_somam":
+            inst = replace(inst, s1_s4_somam=bool(v))
+        elif k == "distancia_dias_uteis":
+            inst = replace(inst, calendario=replace(inst.calendario, distancia_dias_uteis=bool(v)))
+        elif k == "s1_s4_por_grupo":
+            inst = replace(inst, s1_s4_por_grupo=bool(v))
+        elif k == "s2_sem_data_no_inicio":
+            inst = replace(inst, s2_sem_data_no_inicio=bool(v))
         else:
             raise ValueError(f"parâmetro de leitura desconhecido: {k}")
     return inst
@@ -160,8 +174,14 @@ def estado(p: dict, evidencias: dict[str, dict], humanas: list[dict], registo: l
                 "porque": "as respostas na interface não concordam: " + ", ".join(f"{k}: {n}" for k, n in escolhas.items())}
     fav = [e for e in evidencias.values() if e["favorece"]]
     if not fav:
-        motivo = "nenhum mapa aprovado distingue as leituras" if evidencias else (
-            "nenhum mapa aprovado com os dados necessários" if executavel(p) else "não executável: precisa de decisão humana")
+        if evidencias:
+            motivo = "nenhum mapa aprovado distingue as leituras"
+        elif not executavel(p):
+            motivo = "não executável: precisa de decisão humana"
+        elif not mapas_distinguem(p):
+            motivo = "as leituras só mudam quanto conta cada caso: os mapas não as distinguem, é preciso perguntar"
+        else:
+            motivo = "nenhum mapa aprovado com os dados necessários"
         return {"estado": "em aberto", "leitura": None, "porque": motivo}
     # Uma leitura é suportada se todos os mapas que distinguem a favorecem.
     comuns = set.intersection(*(set(e["favorece"]) for e in fav))

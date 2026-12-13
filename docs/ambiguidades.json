@@ -1,5 +1,5 @@
 {
-  "_sobre": "Pontos de variação: as decisões de interpretação de docs/regras.md, com todas as leituras possíveis. Uma leitura com 'parametros' é executável: o checker, o modelo e a heurística podem usá-la. 'atual' é a leitura que o modelo segue hoje. O estado de cada ponto (em aberto, indício, provável, resolvido) é calculado pelo ambiguidades.py a partir dos mapas aprovados, das respostas aos exemplos e do registo em docs/decisoes.json.",
+  "_sobre": "Pontos de variação: as decisões de interpretação de docs/regras.md, com todas as leituras possíveis. Uma leitura com 'parametros' é executável: o checker, o modelo e a heurística podem usá-la. 'atual' é a leitura que o modelo segue hoje. 'mapas_distinguem': false quer dizer que as leituras só mudam quanto conta cada caso, e não o que conta como violação; por isso os mapas aprovados não servem de prova. O estado de cada ponto (em aberto, indício, provável, resolvido) é calculado pelo ambiguidades.py a partir dos mapas aprovados, das respostas aos exemplos e do registo em docs/decisoes.json.",
   "pontos": [
     {
       "id": "I1",
@@ -73,9 +73,10 @@
       "pergunta": "Uma tarde seguida da manhã seguinte conta como 'dias seguidos' e como 'descanso curto', ou só como um deles?",
       "trecho": "descanso",
       "atual": "a",
+      "mapas_distinguem": false,
       "leituras": [
-        {"id": "a", "texto": "Conta nas duas (as penalizações somam)."},
-        {"id": "b", "texto": "Conta só como descanso curto."}
+        {"id": "a", "texto": "Conta nas duas: as penalizações da S1 e da S4 somam.", "parametros": {"s1_s4_somam": true}},
+        {"id": "b", "texto": "Conta só como descanso curto (S4). Os outros casos de dias seguidos (por exemplo, manhã e manhã) continuam a contar na S1.", "parametros": {"s1_s4_somam": false}}
       ]
     },
     {
@@ -84,9 +85,10 @@
       "pergunta": "A distância entre exames conta-se em dias de calendário ou em dias úteis?",
       "trecho": "maximizar a distância",
       "atual": "a",
+      "mapas_distinguem": false,
       "leituras": [
-        {"id": "a", "texto": "Dias de calendário (de sexta a segunda são 3 dias)."},
-        {"id": "b", "texto": "Dias úteis (de sexta a segunda é 1 dia)."}
+        {"id": "a", "texto": "Dias de calendário (de sexta a segunda são 3 dias).", "parametros": {"distancia_dias_uteis": false}},
+        {"id": "b", "texto": "Dias úteis (de sexta a segunda é 1 dia).", "parametros": {"distancia_dias_uteis": true}}
       ]
     },
     {
@@ -95,9 +97,10 @@
       "pergunta": "Dois exames do 2.º ano em dias seguidos contam uma vez ou duas?",
       "trecho": "mancha de estudo",
       "atual": "a",
+      "mapas_distinguem": false,
       "leituras": [
-        {"id": "a", "texto": "Duas: contam por grupo de anos ({1,2} e {2,3}), como no modelo original."},
-        {"id": "b", "texto": "Uma: cada par de exames conta uma vez."}
+        {"id": "a", "texto": "Duas: contam por grupo de anos ({1,2} e {2,3}), como no modelo original.", "parametros": {"s1_s4_por_grupo": true}},
+        {"id": "b", "texto": "Uma: conta-se uma vez por par de anos (o mesmo ano, ou dois anos seguidos) e por par de dias seguidos.", "parametros": {"s1_s4_por_grupo": false}}
       ]
     },
     {
@@ -107,8 +110,8 @@
       "trecho": "(dados em falta)",
       "atual": "a",
       "leituras": [
-        {"id": "a", "texto": "Não: fica fora da S2."},
-        {"id": "b", "texto": "Sim, como avaliada no início da época (o que o modelo antigo fazia)."}
+        {"id": "a", "texto": "Não: fica fora da S2.", "parametros": {"s2_sem_data_no_inicio": false}},
+        {"id": "b", "texto": "Sim, como avaliada no dia de início da época (o que o modelo antigo fazia).", "parametros": {"s2_sem_data_no_inicio": true}}
       ]
     }
   ]

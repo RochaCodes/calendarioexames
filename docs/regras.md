@@ -55,15 +55,21 @@ poderem discutir e mudar.
   aparece nas fontes, mas estava no gerador antigo e no `FinalV3.dat`. Aplica-se
   por omissão quando o Excel não tem a folha `indisponibilidade`.
 - **I7.** A S4 soma à S1: um exame à tarde seguido de outro na manhã seguinte
-  conta nas duas (7 + 5).
+  conta nas duas (7 + 5). Na outra leitura (`s1_s4_somam = false`) esse caso
+  conta só na S4, e os outros casos de dias seguidos continuam na S1. Com os
+  pesos atuais, isso torna uma tarde seguida da manhã seguinte (5) mais barata
+  do que dois exames de manhã em dias seguidos (7).
 - **I8.** As distâncias (S2, S3) contam-se em dias de calendário: de sexta a
-  segunda são 3 dias.
+  segunda são 3 dias. Com `distancia_dias_uteis` contam-se dias úteis: de sexta
+  a segunda é 1 dia.
 - **I9.** A S1 e a S4 contam por grupo. Dois exames do 2.º ano em dias seguidos
   contam duas vezes (grupos `{1, 2}` e `{2, 3}`), mas dois do 1.º ou do 3.º só
   contam uma. Mantém o comportamento do modelo original e falta decidir se é
-  intencional.
+  intencional. Na outra leitura (`s1_s4_por_grupo = false`) conta-se uma vez por
+  par de anos (o mesmo ano, ou dois anos seguidos) e por par de dias seguidos.
 - **I10.** Uma UC sem data da última avaliação fica fora da S2. Antes ficava com
-  `UltimaAval = 0`, como se tivesse sido avaliada no dia de início da época.
+  `UltimaAval = 0`, como se tivesse sido avaliada no dia de início da época; essa
+  leitura continua disponível com `s2_sem_data_no_inicio`.
 
 ## Citações das fontes
 

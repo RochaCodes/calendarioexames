@@ -91,9 +91,11 @@ def _seguidos(d1: date, d2: date, sexta_segunda: bool) -> bool:
 def verificar(inst: Instancia, marcacoes: list[Marcacao], r4_mesmo_ano: bool | None = None) -> Relatorio:
     """Verifica o calendário regra a regra.
 
-    As leituras das decisões de interpretação vêm da instância (inst.r4_mesmo_ano
-    para a I1, inst.s2_sentido para a I2, calendario.sexta_segunda_seguidos para
-    a I3). r4_mesmo_ano, se for dado, sobrepõe-se ao da instância.
+    As leituras das decisões de interpretação vêm da instância: inst.r4_mesmo_ano
+    (I1), inst.s2_sentido (I2), calendario.sexta_segunda_seguidos (I3),
+    inst.s1_s4_somam (I7), calendario.distancia_dias_uteis (I8),
+    inst.s1_s4_por_grupo (I9) e inst.s2_sem_data_no_inicio (I10).
+    r4_mesmo_ano, se for dado, sobrepõe-se ao da instância.
     """
     if r4_mesmo_ano is None:
         r4_mesmo_ano = inst.r4_mesmo_ano
@@ -141,42 +143,57 @@ def verificar(inst: Instancia, marcacoes: list[Marcacao], r4_mesmo_ano: bool | N
         if m1.data == m2.data and _anos_vizinhos(ano[n1], ano[n2], r4_mesmo_ano):
             add(Violacao("R4_AnosSeguidos", f"{n1} ({ano[n1]}.º) e {n2} ({ano[n2]}.º) no mesmo dia, {_dia(m1.data)}.", ucs=(n1, n2)))
 
-    # Grupos {a, a+1} (com um só ano, o grupo é esse ano). S1 e S4 contam por grupo,
-    # por isso um par de exames de um ano do meio conta nos dois grupos (decisão I9).
-    grupos = [{g, g + 1} for g in range(1, max(inst.anos - 1, 1) + 1)]
-    datas_ex = sorted({m.data for m in ex.values()})
-    pares_seguidos = [(d1, d2) for d1 in datas_ex for d2 in datas_ex if _seguidos(d1, d2, sexta_segunda)]
+    # S1 e S4 contam no máximo uma vez por unidade e par de dias seguidos. Decisão I9:
+    # as unidades são os grupos {a, a+1} (com um só ano, o grupo é esse ano), e um par
+    # de exames de um ano do meio conta nos dois grupos; ou, na leitura b, os pares
+    # de anos {a, b} com |a - b| <= 1, e cada par de exames conta uma vez.
+    if inst.s1_s4_por_grupo:
+        unidades = [("anos " + "/".join(f"{a}.º" for a in sorted(g) if a <= inst.anos), {(a, b) for a in g for b in g})
+                    for g in ({g, g + 1} for g in range(1, max(inst.anos - 1, 1) + 1))]
+    else:
+        unidades = [(f"{a}.º ano" if a == b else f"anos {a}.º/{b}.º", {(a, b), (b, a)})
+                    for a in range(1, inst.anos + 1) for b in (a, a + 1) if b <= inst.anos]
+    por_data: dict[date, list[str]] = defaultdict(list)
+    for n in sorted(ex):
+        por_data[ex[n].data].append(n)
+    pares_seguidos = [(d1, d2) for d1 in sorted(por_data) for d2 in sorted(por_data) if _seguidos(d1, d2, sexta_segunda)]
 
-    for g in grupos:
-        nomes = [n for n in ex if ano[n] in g]
-        rotulo = "/".join(f"{a}.º" for a in sorted(g) if a <= inst.anos)
+    for rotulo, pares_anos in unidades:
         for d1, d2 in pares_seguidos:
-            # S1: exames do grupo em dias seguidos.
-            em_d1 = sorted(n for n in nomes if ex[n].data == d1)
-            em_d2 = sorted(n for n in nomes if ex[n].data == d2)
-            if em_d1 and em_d2:
-                add(Violacao("S1_DiaSeguido", f"anos {rotulo}: {', '.join(em_d1)} em {_dia(d1)} e "
-                                              f"{', '.join(em_d2)} em {_dia(d2)}.", ucs=tuple(em_d1 + em_d2)))
-            # S4: tarde de um dia seguida de manhã do dia seguinte, no mesmo grupo.
-            tarde = sorted(n for n in em_d1 if ex[n].turno == TARDE)
-            manha = sorted(n for n in em_d2 if ex[n].turno == MANHA)
-            if tarde and manha:
-                add(Violacao("S4_DescansoCurto", f"anos {rotulo}: {', '.join(tarde)} em {_dia(d1)} à tarde e "
-                                                 f"{', '.join(manha)} em {_dia(d2)} de manhã.", ucs=tuple(tarde + manha)))
+            pares = [(x, y) for x in por_data[d1] for y in por_data[d2] if (ano[x], ano[y]) in pares_anos]
+            curto = [(x, y) for x, y in pares if ex[x].turno == TARDE and ex[y].turno == MANHA]
+            # S1: exames da unidade em dias seguidos. Decisão I7: na leitura b, uma tarde
+            # seguida da manhã seguinte conta só na S4.
+            s1 = pares if inst.s1_s4_somam else [xy for xy in pares if xy not in curto]
+            if s1:
+                xs, ys = sorted({x for x, _ in s1}), sorted({y for _, y in s1})
+                add(Violacao("S1_DiaSeguido", f"{rotulo}: {', '.join(xs)} em {_dia(d1)} e "
+                                              f"{', '.join(ys)} em {_dia(d2)}.", ucs=tuple(xs + ys)))
+            # S4: tarde de um dia seguida de manhã do dia seguinte, na mesma unidade.
+            if curto:
+                xs, ys = sorted({x for x, _ in curto}), sorted({y for _, y in curto})
+                add(Violacao("S4_DescansoCurto", f"{rotulo}: {', '.join(xs)} em {_dia(d1)} à tarde e "
+                                                 f"{', '.join(ys)} em {_dia(d2)} de manhã.", ucs=tuple(xs + ys)))
 
     # S2: a UC avaliada há mais tempo deve ter o exame antes (com s2_sentido = -1, a
-    # avaliada mais recentemente; decisão I2). Custo = atraso + 1.
-    pos = {n: (m.data - inst.inicio).days for n, m in ex.items()}
-    ordenaveis = [n for n in ex if inst.uc(n).ultima_aval and not inst.uc(n).dia_fixo]
+    # avaliada mais recentemente; decisão I2). Custo = atraso + 1, em dias de
+    # calendário ou em dias úteis (decisão I8). Sem data da última avaliação, a UC
+    # fica de fora ou conta como avaliada no início da época (decisão I10).
+    pos = {n: inst.calendario.posicao(m.data) for n, m in ex.items()}
+    aval = {n: inst.ultima_aval(inst.uc(n)) for n in ex}
+    ordenaveis = [n for n in ex if aval[n] and not inst.uc(n).dia_fixo]
+
+    def avaliada(n: str) -> str:
+        return f"avaliada a {aval[n]:%d/%m}" if inst.uc(n).ultima_aval else "sem data de avaliação"
+
     for n1 in ordenaveis:
         for n2 in ordenaveis:
-            u1, u2 = inst.uc(n1), inst.uc(n2)
-            antes = u1.ultima_aval < u2.ultima_aval if inst.s2_sentido == 1 else u1.ultima_aval > u2.ultima_aval
-            if u1.ano == u2.ano and antes and pos[n1] >= pos[n2]:
-                add(Violacao("S2_Ordem", f"{n1} (avaliada a {u1.ultima_aval:%d/%m}) devia vir antes de "
-                                         f"{n2} (avaliada a {u2.ultima_aval:%d/%m}).", pos[n1] - pos[n2] + 1, (n1, n2)))
+            antes = aval[n1] < aval[n2] if inst.s2_sentido == 1 else aval[n1] > aval[n2]
+            if ano[n1] == ano[n2] and antes and pos[n1] >= pos[n2]:
+                add(Violacao("S2_Ordem", f"{n1} ({avaliada(n1)}) devia vir antes de {n2} ({avaliada(n2)}).",
+                             pos[n1] - pos[n2] + 1, (n1, n2)))
 
-    # S3: menor distância, em dias de calendário, entre dois exames do mesmo ano.
+    # S3: menor distância entre dois exames do mesmo ano (dias de calendário ou úteis, decisão I8).
     for a in sorted(set(ano.values())):
         p = sorted(pos[n] for n in ex if ano[n] == a)
         if len(p) >= 2:

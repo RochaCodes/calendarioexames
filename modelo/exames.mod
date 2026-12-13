@@ -18,10 +18,11 @@ int Ano[UCs] = ...;
 int ExameFinal[UCs] = ...;           // 1 = a UC tem exame nesta época
 int DiaAtribuido[UCs] = ...;         // dia fixo (elemento de Dias); 0 = sem dia fixo
 int DiasDesdeUltimaAval[UCs] = ...;  // dias entre a última avaliação e o início da época;
-                                     // -1 = sem avaliação registada (fica fora de S2)
+                                     // -1 = sem avaliação registada ou sem exame (fica fora de S2)
 
 {int} Dias = ...;                    // dias úteis da época: 1, 2, ..., N
-int DiaCalendario[Dias] = ...;       // dias de calendário desde o 1.º dia (0, 1, 2, 3, 4, 7, ...)
+int DiaCalendario[Dias] = ...;       // posição de cada dia para as distâncias (S2, S3): dias de calendário
+                                     // desde o 1.º dia (0, 1, 2, 3, 4, 7, ...) ou dias úteis (decisão I8)
 range Turnos = 1..2;                 // 1 = manhã, 2 = tarde
 int Disponivel[1..Anos][Dias][Turnos] = ...;
 
@@ -38,6 +39,9 @@ int PesoEspacamento = ...;
 // Leituras das decisões de interpretação (docs/ambiguidades.json)
 int R4MesmoAno = ...;    // I1: 1 = a R4 também proíbe dois exames do mesmo ano no mesmo dia; 0 = só anos seguidos
 int SentidoOrdem = ...;  // I2: 1 = a UC avaliada há mais tempo vai primeiro; -1 = o contrário
+int S1S4Somam = ...;     // I7: 1 = tarde seguida da manhã seguinte conta na S1 e na S4; 0 = só na S4
+int S1S4PorGrupo = ...;  // I9: 1 = S1 e S4 contam por grupo de anos {a, a+1}; 0 = por par de anos
+// A I8 (distâncias em dias úteis) chega em DiaCalendario e a I10 em DiasDesdeUltimaAval.
 
 // -------------------------- Conjuntos derivados ----------------------
 {string} ComExame = {u | u in UCs : ExameFinal[u] == 1};
@@ -47,6 +51,17 @@ int SentidoOrdem = ...;  // I2: 1 = a UC avaliada há mais tempo vai primeiro; -
 int NumGrupos = maxl(Anos - 1, 1);
 {string} Grupo[g in 1..NumGrupos] = {u | u in ComExame : Ano[u] == g || Ano[u] == g + 1};
 {int} AnosDoGrupo[g in 1..NumGrupos] = {a | a in 1..Anos : a == g || a == g + 1};
+
+// Unidades de contagem da S1 e da S4 (decisão I9). <k, a1, a2>: um exame do ano a1
+// num dia e um do ano a2 no dia seguinte contam na unidade k (no máximo uma vez por
+// unidade e par de dias). Por grupo, k = g e um ano do meio está em dois grupos; por
+// par de anos, k identifica o par {a1, a2} com |a1 - a2| <= 1.
+tuple Contagem { int k; int a1; int a2; }
+{Contagem} Unidades =
+      {<g, a1, a2> | g in 1..NumGrupos, a1 in AnosDoGrupo[g], a2 in AnosDoGrupo[g] : S1S4PorGrupo == 1}
+  union {<NumGrupos + Anos * (minl(a1, a2) - 1) + maxl(a1, a2), a1, a2> | a1 in 1..Anos, a2 in 1..Anos :
+         S1S4PorGrupo == 0 && abs(a1 - a2) <= 1};
+{int} K = {u.k | u in Unidades};
 
 tuple ParUC { string u1; string u2; }
 {ParUC} MesmoAno = {<u1, u2> | ordered u1, u2 in ComExame : Ano[u1] == Ano[u2]};
@@ -72,16 +87,16 @@ dexpr int DiaExame[u in ComExame] = sum(d in Dias, t in Turnos) DiaCalendario[d]
 
 dvar boolean AnoNoDia[1..Anos][Dias];            // o ano tem algum exame nesse dia
 dvar boolean AnoNoTurno[1..Anos][Dias][Turnos];  // o ano tem algum exame nesse turno
-dvar boolean DiaSeguido[1..NumGrupos][Consecutivos];
-dvar boolean DescansoCurto[1..NumGrupos][Consecutivos];
+dvar boolean DiaSeguido[K][Consecutivos];
+dvar boolean DescansoCurto[K][Consecutivos];
 dvar int+    AtrasoOrdem[Ordem];
 dvar int+    ExcessoTurno[Dias][Turnos];
 dvar int     MinDist[AnosComPares] in 0..Horizonte;
 
-dexpr int TotalDiaSeguido   = sum(g in 1..NumGrupos, c in Consecutivos) DiaSeguido[g][c];
+dexpr int TotalDiaSeguido   = sum(k in K, c in Consecutivos) DiaSeguido[k][c];
 dexpr int TotalOrdem        = sum(p in Ordem) AtrasoOrdem[p];
 dexpr int TotalEspacamento  = sum(a in AnosComPares) MinDist[a];
-dexpr int TotalDescanso     = sum(g in 1..NumGrupos, c in Consecutivos) DescansoCurto[g][c];
+dexpr int TotalDescanso     = sum(k in K, c in Consecutivos) DescansoCurto[k][c];
 dexpr int TotalTurnoUnico   = sum(d in Dias, t in Turnos) ExcessoTurno[d][t];
 
 minimize
@@ -115,14 +130,20 @@ subject to {
     forall(a in 1..Anos, d in Dias : R4MesmoAno == 1)
         R4_AnosSeguidos_MesmoAno: sum(u in ComExame : Ano[u] == a, t in Turnos) X[u][d][t] <= 1;
 
-    // S1: penaliza exames do mesmo grupo em dias seguidos (uma vez por grupo e par de dias).
-    // Usa os indicadores por ano, porque com a I1 à letra pode haver dois exames
-    // do mesmo grupo no mesmo dia.
+    // S1: penaliza exames da mesma unidade em dias seguidos (uma vez por unidade e par
+    // de dias). Usa os indicadores por ano, porque com a I1 à letra pode haver dois
+    // exames do mesmo grupo no mesmo dia.
     forall(u in ComExame, d in Dias, t in Turnos)
         S4_DescansoCurto_Liga: X[u][d][t] <= AnoNoTurno[Ano[u]][d][t];
-    forall(g in 1..NumGrupos, c in Consecutivos, a1 in 1..Anos, a2 in 1..Anos :
-           a1 in AnosDoGrupo[g] && a2 in AnosDoGrupo[g])
-        S1_DiaSeguido: AnoNoDia[a1][c.d1] + AnoNoDia[a2][c.d2] <= 1 + DiaSeguido[g][c];
+    forall(u in Unidades, c in Consecutivos : S1S4Somam == 1)
+        S1_DiaSeguido: AnoNoDia[u.a1][c.d1] + AnoNoDia[u.a2][c.d2] <= 1 + DiaSeguido[u.k][c];
+    // Com S1S4Somam = 0 (decisão I7), uma tarde seguida da manhã seguinte conta só na S4.
+    // Os outros pares contam na S1: manhã num dia e qualquer turno no seguinte, ou
+    // qualquer turno num dia e tarde no seguinte.
+    forall(u in Unidades, c in Consecutivos : S1S4Somam == 0)
+        S1_DiaSeguido_Manha: AnoNoTurno[u.a1][c.d1][1] + AnoNoDia[u.a2][c.d2] <= 1 + DiaSeguido[u.k][c];
+    forall(u in Unidades, c in Consecutivos : S1S4Somam == 0)
+        S1_DiaSeguido_Tarde: AnoNoDia[u.a1][c.d1] + AnoNoTurno[u.a2][c.d2][2] <= 1 + DiaSeguido[u.k][c];
 
     // S2: a UC avaliada há mais tempo deve ter o exame antes.
     // A penalização é o atraso, em dias de calendário, mais 1.
@@ -133,11 +154,10 @@ subject to {
     forall(p in MesmoAno)
         S3_Espacamento: MinDist[Ano[p.u1]] <= abs(DiaExame[p.u1] - DiaExame[p.u2]);
 
-    // S4: penaliza tarde seguida de manhã no dia seguinte, no mesmo grupo.
-    // Acumula com S1: o mesmo par também conta como dias seguidos.
-    forall(g in 1..NumGrupos, c in Consecutivos, a1 in 1..Anos, a2 in 1..Anos :
-           a1 in AnosDoGrupo[g] && a2 in AnosDoGrupo[g])
-        S4_DescansoCurto: AnoNoTurno[a1][c.d1][2] + AnoNoTurno[a2][c.d2][1] <= 1 + DescansoCurto[g][c];
+    // S4: penaliza tarde seguida de manhã no dia seguinte, na mesma unidade.
+    // Com S1S4Somam = 1 acumula com a S1: o mesmo par também conta como dias seguidos.
+    forall(u in Unidades, c in Consecutivos)
+        S4_DescansoCurto: AnoNoTurno[u.a1][c.d1][2] + AnoNoTurno[u.a2][c.d2][1] <= 1 + DescansoCurto[u.k][c];
 
     // S5: penaliza mais de um exame no mesmo turno (qualquer ano).
     forall(d in Dias, t in Turnos)

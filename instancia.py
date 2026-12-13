@@ -85,6 +85,7 @@ class Calendario:
     """Dias úteis da época. O índice OPL do dia dias[i] é i + 1."""
     dias: tuple[date, ...]
     sexta_segunda_seguidos: bool = False
+    distancia_dias_uteis: bool = False  # I8: distâncias em dias úteis (True) ou de calendário (False)
 
     def indice(self, d: date) -> int | None:
         try:
@@ -98,6 +99,19 @@ class Calendario:
     def dia_calendario(self, indice: int) -> int:
         """Dias de calendário desde o 1.º dia da época (0, 1, 2, 3, 4, 7, ...)."""
         return (self.data(indice) - self.dias[0]).days
+
+    def posicao(self, d: date) -> int:
+        """Posição de d na época, para medir distâncias (S2, S3).
+
+        Dias de calendário desde o 1.º dia da época ou, com distancia_dias_uteis
+        (decisão I8, leitura b), dias úteis: de sexta a segunda é 1 dia.
+        """
+        corridos = (d - self.dias[0]).days
+        if not self.distancia_dias_uteis:
+            return corridos
+        de = min(d, self.dias[0])
+        uteis = sum(1 for k in range(abs(corridos)) if (de + timedelta(days=k)).weekday() < 5)
+        return uteis if corridos >= 0 else -uteis
 
     @property
     def consecutivos(self) -> list[tuple[int, int]]:
@@ -125,6 +139,9 @@ class Instancia:
     # Leituras das decisões de interpretação que mudam regras (ver docs/ambiguidades.json).
     r4_mesmo_ano: bool = True   # I1: a R4 também proíbe o mesmo ano (True) ou só anos seguidos (False)
     s2_sentido: int = 1         # I2: 1 = a UC avaliada há mais tempo vai primeiro; -1 = o contrário
+    s1_s4_somam: bool = True    # I7: tarde seguida da manhã seguinte conta na S1 e na S4 (True) ou só na S4
+    s1_s4_por_grupo: bool = True  # I9: S1 e S4 contam por grupo {a, a+1} (True) ou por par de anos (False)
+    s2_sem_data_no_inicio: bool = False  # I10: UC sem data conta como avaliada no início da época (True)
 
     @property
     def inicio(self) -> date:
@@ -150,9 +167,20 @@ class Instancia:
             for b in self.bloqueios
         )
 
+    def ultima_aval(self, uc: UC) -> date | None:
+        """Data da última avaliação para a S2.
+
+        Sem data, a UC fica fora da S2 ou, com s2_sem_data_no_inicio (decisão I10,
+        leitura b), conta como avaliada no dia de início da época.
+        """
+        if uc.ultima_aval is None and self.s2_sem_data_no_inicio:
+            return self.inicio
+        return uc.ultima_aval
+
     def dias_desde_ultima_aval(self, uc: UC) -> int:
         """Dias entre a última avaliação e o início da época; -1 se não houver."""
-        return -1 if uc.ultima_aval is None else (self.inicio - uc.ultima_aval).days
+        d = self.ultima_aval(uc)
+        return -1 if d is None else (self.inicio - d).days
 
 
 # ----------------------------------------------------------------------
@@ -385,6 +413,11 @@ def _lista(valores) -> str:
 
 
 def escrever_dat(inst: Instancia, caminho: Path, origem: str = "") -> None:
+    caminho.write_text(texto_dat(inst, origem), encoding="utf-8")
+
+
+def texto_dat(inst: Instancia, origem: str = "") -> str:
+    """O .dat da instância. Dois .dat iguais são o mesmo problema para o modelo e para o checker."""
     cal = inst.calendario
     n = len(cal.dias)
     ucs = inst.ucs
@@ -405,10 +438,11 @@ def escrever_dat(inst: Instancia, caminho: Path, origem: str = "") -> None:
         f"Ano = {_lista(u.ano for u in ucs)};",
         f"ExameFinal = {_lista(int(u.exame_final) for u in ucs)};",
         f"DiaAtribuido = {_lista(cal.indice(u.dia_fixo) if u.dia_fixo and u.exame_final else 0 for u in ucs)};",
-        f"DiasDesdeUltimaAval = {_lista(inst.dias_desde_ultima_aval(u) for u in ucs)};",
+        f"DiasDesdeUltimaAval = {_lista(inst.dias_desde_ultima_aval(u) if u.exame_final else -1 for u in ucs)};",
         "",
         "Dias = {" + ", ".join(str(i) for i in range(1, n + 1)) + "};",
-        f"DiaCalendario = {_lista(cal.dia_calendario(i) for i in range(1, n + 1))};",
+        f"DiaCalendario = {_lista(cal.posicao(d) for d in cal.dias)};  // I8: "
+        + ("dias úteis" if cal.distancia_dias_uteis else "dias de calendário"),
         "Disponivel = [",
         ",\n".join(disponivel),
         "];",
@@ -419,6 +453,8 @@ def escrever_dat(inst: Instancia, caminho: Path, origem: str = "") -> None:
         "// Leituras das decisões de interpretação (docs/ambiguidades.json)",
         f"R4MesmoAno = {int(inst.r4_mesmo_ano)};    // I1",
         f"SentidoOrdem = {inst.s2_sentido};  // I2",
+        f"S1S4Somam = {int(inst.s1_s4_somam)};     // I7",
+        f"S1S4PorGrupo = {int(inst.s1_s4_por_grupo)};  // I9",
         "",
     ]
-    caminho.write_text("\n".join(linhas), encoding="utf-8")
+    return "\n".join(linhas)
