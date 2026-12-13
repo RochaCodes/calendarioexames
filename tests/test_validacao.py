@@ -67,6 +67,32 @@ class TestValidacao(unittest.TestCase):
         self.assertEqual(d["I6"]["evidencias"]["primeira"]["favorece"], ["b"])
         self.assertEqual(d["I4"]["estado"]["estado"], "em aberto")
 
+    def test_mapa_sintetico_nao_conta_como_prova(self):
+        pasta_mapa(self.raiz, "sint", MESMO_ANO, UCS, sintetico=True)
+        mapas, _ = validacao.carregar_todos([self.raiz])
+        with mock.patch("ambiguidades.FEEDBACK_JSON", self.raiz / "nada.json"), \
+                mock.patch("ambiguidades.REGISTO_JSON", self.raiz / "nada.json"):
+            d = {x["ponto"]["id"]: x for x in validacao.analisar_decisoes(mapas)}
+            texto = validacao.relatorio(mapas, [])
+        self.assertEqual(d["I1"]["evidencias"], {})
+        self.assertEqual(d["I1"]["estado"]["estado"], "em aberto")
+        self.assertIn("Não contam como prova", texto)
+        # Continua a aparecer na secção 1, para se ver o que a validação deteta, mas fora das contagens.
+        r4 = validacao.analisar_regras(mapas)["R4_AnosSeguidos"]
+        self.assertEqual((r4["violada_em"], r4["aplicavel_em"]), (0, 0))
+        self.assertEqual(r4["mapas"]["sint"]["n"], 1)
+
+    def test_mapa_marcado_sem_prova(self):
+        pasta_mapa(self.raiz, "rec", PRIMEIRA_SEMANA, UCS, prova=False, prova_motivo="regras do recurso por confirmar")
+        mapas, _ = validacao.carregar_todos([self.raiz])
+        self.assertEqual(mapas[0].porque_nao_conta, "regras do recurso por confirmar")
+        with mock.patch("ambiguidades.FEEDBACK_JSON", self.raiz / "nada.json"), \
+                mock.patch("ambiguidades.REGISTO_JSON", self.raiz / "nada.json"):
+            d = {x["ponto"]["id"]: x for x in validacao.analisar_decisoes(mapas)}
+            texto = validacao.relatorio(mapas, [])
+        self.assertEqual(d["I6"]["estado"]["estado"], "em aberto")
+        self.assertIn("regras do recurso por confirmar", texto)
+
     def test_mutantes_todos_detetados(self):
         mp = validacao.carregar_mapa(pasta_mapa(self.raiz, "limpo", LIMPO, UCS))
         res = validacao.analisar_mutantes(mp)

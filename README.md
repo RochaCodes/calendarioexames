@@ -136,7 +136,8 @@ cada resultado à regra, à citação da fonte e às decisões de interpretaçã
    uma regra hard e confirma que são rejeitados. Um mutante que passa indica
    uma regra demasiado fraca.
 
-Por agora só há um mapa **sintético** (`historico/exemplo-sintetico`).
+Por agora só há um mapa **sintético** (`historico/exemplo-sintetico`): aparece no
+relatório, mas não conta como prova para as decisões.
 
 ## Ambiguidade: leituras, provas e perguntas
 

@@ -49,6 +49,10 @@ AMI;1
 
 - `estado`: `aprovado` (o mapa que foi usado) ou outro valor, por exemplo
   `rascunho` ou `rejeitado`. Só os aprovados contam como prova sobre as regras.
+- `prova` (opcional): `false` tira um mapa aprovado das contagens e das decisões
+  de interpretação, mas deixa-o nos exemplos do relatório. Diz porquê em
+  `prova_motivo`. Serve, por exemplo, para uma época cujas regras ainda não se
+  sabe se são as mesmas. `"sintetico": true` tem o mesmo efeito.
 - `inicio`/`fim`: datas da época. Sem elas, usa-se o primeiro e o último exame
   do mapa, o que pode esconder dias livres no início e no fim.
 - `indisponibilidade`: só se se souber. Sem ela, nenhum ano fica bloqueado.
@@ -74,5 +78,6 @@ validação testa.
 
 Não é um mapa real. É o calendário do CPLEX para `dados/exemplo.xlsx` com dois
 desvios de propósito (dois exames do 2.º ano no mesmo dia; um exame do 1.º ano
-na 1.ª semana), para mostrar o que o relatório deteta. Apagar quando houver
-mapas reais.
+na 1.ª semana), para mostrar o que o relatório deteta. Tem `"sintetico": true`
+no `meta.json`, por isso aparece na secção 1 do relatório mas não conta como
+prova.

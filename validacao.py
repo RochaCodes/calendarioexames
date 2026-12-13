@@ -78,6 +78,22 @@ class Mapa:
     def sintetico(self) -> bool:
         return bool(self.meta.get("sintetico"))
 
+    @property
+    def porque_nao_conta(self) -> str:
+        """Vazio se o mapa conta como prova; senão, o motivo."""
+        if not self.aprovado:
+            return "não é um mapa aprovado"
+        if self.sintetico:
+            return "mapa sintético"
+        if self.meta.get("prova") is False:
+            return self.meta.get("prova_motivo", "marcado no meta.json como não sendo prova")
+        return ""
+
+    @property
+    def conta_como_prova(self) -> bool:
+        """Só os mapas aprovados, reais e sem "prova": false servem de prova sobre as regras."""
+        return not self.porque_nao_conta
+
 
 def _data(s: str) -> date:
     return date.fromisoformat(s)
@@ -151,7 +167,11 @@ def carregar_todos(caminhos: list[Path]) -> tuple[list[Mapa], list[str]]:
 # ----------------------------------------------------------------------
 
 def analisar_regras(mapas: list[Mapa]) -> dict[str, dict]:
-    """Por regra: em quantos mapas aprovados é violada e com que exemplos."""
+    """Por regra: em quantos mapas aprovados é violada e com que exemplos.
+
+    Os mapas aprovados que não contam como prova (sintéticos, ou com "prova": false)
+    aparecem nos exemplos, mas ficam fora das contagens.
+    """
     res: dict[str, dict] = {}
     for rid in checker.REGRAS_HARD + checker.REGRAS_SOFT:
         res[rid] = {"mapas": {}, "violada_em": 0, "aplicavel_em": 0}
@@ -159,19 +179,20 @@ def analisar_regras(mapas: list[Mapa]) -> dict[str, dict]:
         if not mp.aprovado:
             continue
         rel = checker.verificar(mp.inst, mp.marcacoes)
+        conta = mp.conta_como_prova
         for rid in res:
             aplicavel = mp.com_excel or rid not in ("R3_DiaFixo", "S2_Ordem")
             if not aplicavel:
                 continue
             vs = rel.de(rid)
-            res[rid]["aplicavel_em"] += 1
             res[rid]["mapas"][mp.nome] = {
-                "n": len(vs), "custo": sum(v.custo for v in vs),
+                "n": len(vs), "custo": sum(v.custo for v in vs), "conta": conta,
                 "exemplos": [v.descricao for v in vs[:MAX_EXEMPLOS]],
             }
-            if vs:
-                res[rid]["violada_em"] += 1
-        res["S3_Espacamento"]["mapas"][mp.nome] = {"n": 0, "custo": sum(rel.espacamento.values()),
+            if conta:
+                res[rid]["aplicavel_em"] += 1
+                res[rid]["violada_em"] += bool(vs)
+        res["S3_Espacamento"]["mapas"][mp.nome] = {"n": 0, "custo": sum(rel.espacamento.values()), "conta": conta,
                                                   "exemplos": [f"{a}.º ano: {d} dias" for a, d in rel.espacamento.items()]}
     return res
 
@@ -199,7 +220,8 @@ def analisar_decisoes(mapas: list[Mapa]) -> list[dict]:
     pontos = ambiguidades.ler_pontos()
     humanas = ambiguidades.respostas_humanas(pontos)
     registo = ambiguidades.ler_registo()
-    aprovados = [mp for mp in mapas if mp.aprovado]
+    # Um mapa sintético, ou marcado com "prova": false, não é prova sobre a prática real.
+    aprovados = [mp for mp in mapas if mp.conta_como_prova]
     res = []
     for pt in pontos:
         evid = {}
@@ -328,6 +350,10 @@ def relatorio(mapas: list[Mapa], erros: list[str]) -> str:
     for mp in mapas:
         for a in mp.avisos:
             w(f"\n- {mp.nome}: {a}")
+    fora = [mp for mp in mapas if mp.aprovado and not mp.conta_como_prova]
+    if fora:
+        w("\n**Não contam como prova** (aparecem nos exemplos, mas não nas contagens nem nas decisões): "
+          + "; ".join(f"{mp.nome} ({mp.porque_nao_conta})" for mp in fora) + ".")
 
     w("\n## 1. Regras contra os mapas aprovados\n")
     w("Uma regra hard violada num mapa aprovado é um sinal de que a regra, ou a sua interpretação, "
@@ -345,7 +371,8 @@ def relatorio(mapas: list[Mapa], erros: list[str]) -> str:
         w(f"- **Resultado:** {veredicto(rid, info)}")
         for nome, mi in info["mapas"].items():
             if mi["n"] or rid == "S3_Espacamento":
-                w(f"  - {nome}: " + (f"{mi['n']} ocorrência(s)" if rid != "S3_Espacamento" else "")
+                w(f"  - {nome}{'' if mi['conta'] else ' (não conta)'}: "
+                  + (f"{mi['n']} ocorrência(s)" if rid != "S3_Espacamento" else "")
                   + ("; " if mi["n"] else "") + "; ".join(mi["exemplos"]))
         if alerta:
             w(f"- **A rever:** " + (", ".join(r["decisoes"]) if r["decisoes"] else "o texto da regra")
@@ -355,6 +382,8 @@ def relatorio(mapas: list[Mapa], erros: list[str]) -> str:
     w("## 2. Pontos de variação (decisões de interpretação)\n")
     w("Cada ambiguidade tem várias leituras. As provas vêm do registo de decisões, das respostas "
       "na interface e dos mapas aprovados (uma leitura que um mapa aprovado viola é menos provável).\n")
+    if fora:
+        w("Não contam como prova: " + "; ".join(f"{mp.nome} ({mp.porque_nao_conta})" for mp in fora) + ".\n")
     w("| Ponto | Pergunta | Leitura atual | Estado | Leitura apoiada |")
     w("|---|---|---|---|---|")
     for d in decisoes:
