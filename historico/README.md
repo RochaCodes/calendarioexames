@@ -84,8 +84,8 @@ validação testa.
   ao passar o mapa para `mapa.csv` (que provas contam, o corte entre manhã e
   tarde, as datas da época) estão nas `notas` de cada `meta.json`. Todas as
   provas publicadas, sem cortes, estão em `2026-27-1S-normal/sigarra.csv`.
-- `exemplo-sintetico/`: não é um mapa real. É o calendário do CPLEX para
-  `dados/exemplo.xlsx` com dois desvios de propósito (dois exames do 2.º ano no
+- `exemplo-sintetico/`: não é um mapa real. É o calendário do CPLEX para uma
+  versão anterior do `dados/exemplo.xlsx`, com dois desvios de propósito (dois exames do 2.º ano no
   mesmo dia; um exame do 1.º ano na 1.ª semana), para mostrar o que o relatório
   deteta. Tem `"sintetico": true` no `meta.json`, por isso aparece na secção 1
   do relatório mas não conta como prova para as decisões de interpretação.

@@ -21,7 +21,7 @@ feitas a partir daí estão resumidas no fim deste ficheiro.
 | `exemplos.py` | Gera pares de calendários que distinguem as leituras de uma ambiguidade (perguntas para a secretaria). |
 | `extracao.py` | Extrai regras dos regulamentos com o Claude, com citação obrigatória e várias amostras. |
 | `docs/regras.md` | Catálogo de regras: id, fonte, tipo, peso e decisões de interpretação. |
-| `dados/exemplo.xlsx` | Exemplo de entrada (instância do 1.º semestre usada no projeto). |
+| `dados/exemplo.xlsx` | Exemplo de entrada: época normal do 1.º semestre de 2025/26, com as datas da última avaliação da folha "Dados" do projeto integrador. |
 | `dados/exemplo.dat` | O mesmo exemplo em `.dat`, para correr só o modelo ou usar o IDE do CPLEX. |
 | `tests/` | Testes (`unittest`). Os de `test_modelo.py` precisam do CPLEX. |
 
